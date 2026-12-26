@@ -1,5 +1,4 @@
--- XenoTracer / "HTTP Modifier" v10.9 by Vloxd (James Blox): build served by the staged loader, fetched 2026-12-26.
--- Lifted from Omni-Lua VM bytecode. Variable names are reconstructed; strings, globals and field names are original.
+
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
