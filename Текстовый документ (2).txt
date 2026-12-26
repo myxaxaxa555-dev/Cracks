@@ -1,0 +1,2524 @@
+if _G.StopJJSSuite then pcall(_G.StopJJSSuite) end
+if _G.StopAutoPresent then pcall(_G.StopAutoPresent) end
+if _G.StopSpeedPatcher then pcall(_G.StopSpeedPatcher) end
+if _G.StopNanamiRatio then pcall(_G.StopNanamiRatio) end
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local PathfindingService = game:GetService("PathfindingService")
+local HttpService = game:GetService("HttpService")
+local Stats = game:GetService("Stats")
+
+local LocalPlayer = Players.LocalPlayer
+local Services = ReplicatedStorage
+    :WaitForChild("Knit")
+    :WaitForChild("Knit")
+    :WaitForChild("Services")
+
+local ItemRE = Services:WaitForChild("ItemService"):WaitForChild("RE")
+local DropRemote = ItemRE:WaitForChild("Drop")
+local M1Remote = ItemRE:WaitForChild("M1")
+local M1DeactRemote = ItemRE:WaitForChild("M1Deactivated")
+local M2Remote = ItemRE:WaitForChild("M2")
+
+local MahitoSvc = Services:FindFirstChild("MahitoService")
+local MahitoRightRemote = MahitoSvc and MahitoSvc:FindFirstChild("RE") and MahitoSvc.RE:FindFirstChild("RightActivated")
+
+local NanamiSvc = Services:FindFirstChild("NanamiService")
+local NanamiEffects = NanamiSvc and NanamiSvc:FindFirstChild("RE") and NanamiSvc.RE:FindFirstChild("Effects")
+local NanamiRight = NanamiSvc and NanamiSvc:FindFirstChild("RE") and NanamiSvc.RE:FindFirstChild("RightActivated")
+
+local DivSvc = Services:FindFirstChild("DivergentFistService")
+local DivActivated = DivSvc and DivSvc:FindFirstChild("RE") and DivSvc.RE:FindFirstChild("Activated")
+
+local PresentsFolder = workspace:WaitForChild("Map"):WaitForChild("Core"):WaitForChild("Presents")
+local SnowFolder = workspace.Map.Core:FindFirstChild("SnowPiles")
+local VendingFolder = workspace.Map:FindFirstChild("Destructible") and workspace.Map.Destructible:FindFirstChild("Vending")
+local ItemsFolder = workspace:WaitForChild("Items")
+local CharactersFolder = workspace:FindFirstChild("Characters")
+
+local RareItems = {
+    ["Transfigured Human"] = true,
+    ["RPG"] = true,
+    ["Playful Cloud"] = true,
+    ["Jet Black"] = true,
+    ["Sniper"] = true,
+    ["Gun"] = true,
+    ["Cursed Speech"] = true,
+    ["Voice"] = true,
+    ["TNT"] = true,
+    ["C4"] = true,
+    ["Eye Bomb"] = true,
+    ["Hazenoki's Eye"] = true,
+}
+
+local DefaultPresetItems = {
+    "Playful Cloud",
+    "Naginata",
+    "Gun",
+    "Sniper",
+    "Shovel",
+    "Bowling Ball",
+    "TNT",
+    "C4",
+    "Eye Bomb",
+    "Hazenoki's Eye",
+    "Coin",
+    "Snowball",
+    "Transfigured Human",
+    "Jet Black",
+    "Crowbar",
+    "RPG",
+}
+
+local UseModes = { "M1", "M2", "Both" }
+local EatModes = { "Auto", "M2", "R", "M1" }
+local SpeedModes = { "CFrame Smooth", "WalkSpeed" }
+
+local FarmSpeeds = {
+    { label = "Speed Hyper 0ms", interval = 0, presentCd = 0.015, itemCd = 0.12, reach = 12 },
+    { label = "Speed Turbo 0ms", interval = 0, presentCd = 0.035, itemCd = 0.15, reach = 10 },
+    { label = "Speed Safe 60ms", interval = 0.06, presentCd = 0.09, itemCd = 0.25, reach = 7 },
+}
+
+local State = {
+    Running = true,
+    StartTime = os.clock(),
+    ActiveTab = "Farm",
+    AutoOpen = true,
+    AutoDrop = true,
+    BlockRandomItems = true,
+    InstaPresents = true,
+    MultiGiftBurst = true,
+    ItemESP = true,
+    AutoWalk = false,
+    FarmSpeedIndex = 1,
+
+    SelectedItem = nil,
+    AutoGrabUseSelected = false,
+    WalkToSelected = false,
+    PendingUseOnce = false,
+    UseModeIndex = 1,
+
+    -- Item Keeper + Preset Whitelist + Auto C4
+    AutoKeepItem = true,
+    KeepLastHeld = true,
+    LockDropKey = false,
+    RagdollRecover = true,
+    WaitRagdoll = true,
+    AnyItemPickup = false,
+    PresetItems = {},
+    LastHeldName = nil,
+    LastHeldInstance = nil,
+    LastRePickupTick = 0,
+    RePickupCount = 0,
+
+    AutoC4 = false,
+    WalkToC4 = false,
+    C4InfRange = true,
+    C4PlayersOnly = true,
+    C4UseRange = math.huge,
+    C4TargetName = nil,
+    LastC4UseTick = 0,
+    C4UsedCount = 0,
+
+    AutoEatHumans = true,
+    WalkToHumans = false,
+    PauseOnSummon = true,
+    SummonPauseUntil = 0,
+    BlockHeld = false,
+    EatModeIndex = 1,
+
+    AutoRatio = true,
+    RatioPingComp = true,
+    TargetRatio = 0.70,
+    RatioSpawns = 0,
+    RatioHits = 0,
+
+    AutoBlackFlash = false,
+    BlackFlashDelay = 0.32,
+    LastDivUse = 0,
+
+    SpeedEnabled = true,
+    SpeedModeIndex = 1,
+    BoostSpeed = 24,
+    TargetWalkSpeed = 46,
+    WallCheck = true,
+    OrigWalkSpeed = nil,
+    InfZoom = false,
+    OrigMaxZoom = LocalPlayer.CameraMaxZoomDistance,
+
+    PlayerESP = false,
+    NoFlash = true,
+    InstaSnowVend = false,
+
+    OpenedCount = 0,
+    DroppedCount = 0,
+    EatenCount = 0,
+    BlockedDropCount = 0,
+    LastActionKind = nil,
+    LastActionTime = 0,
+    LastOpenTick = 0,
+    LastDropTick = 0,
+    LastUnwantedDropTick = 0,
+    LastEatTick = 0,
+    LastEspTick = 0,
+    LastPlayerEspTick = 0,
+    LastListTick = 0,
+    LastPathTick = 0,
+    NearPresents = false,
+    BackspaceHeld = false,
+}
+
+local Connections = {}
+local PresentCache = {}
+local ItemPromptCache = {}
+local ExtraPromptCache = {}
+local PromptCooldowns = {}
+local EspObjects = {}
+local PlayerEspObjects = {}
+local ActiveRatios = {}
+local PathState = { waypoints = nil, index = 1, targetPos = nil, computing = false }
+
+local function track(conn)
+    table.insert(Connections, conn)
+    return conn
+end
+
+local function tween(obj, dur, props, style, dir)
+    local t = TweenService:Create(
+        obj,
+        TweenInfo.new(dur, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
+        props
+    )
+    t:Play()
+    return t
+end
+
+local function getGuiParent()
+    if type(gethui) == "function" then
+        local ok, hui = pcall(gethui)
+        if ok and hui then return hui end
+    end
+    return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function normalizeName(s)
+    return string.lower(tostring(s or ""))
+end
+
+local function namesMatch(actual, expected)
+    if not actual or not expected then return false end
+    local a = normalizeName(actual)
+    local e = normalizeName(expected)
+    return a == e or string.find(a, e, 1, true) ~= nil or string.find(e, a, 1, true) ~= nil
+end
+
+local function getPingSeconds()
+    if not State.RatioPingComp then return 0 end
+    local ok, val = pcall(function()
+        return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+    end)
+    if ok and type(val) == "number" then
+        return math.clamp(val / 2000, 0, 0.25)
+    end
+    return 0.03
+end
+
+local function getHolderPosition(holder)
+    if not holder or not holder.Parent then return nil end
+    if holder:IsA("Attachment") then return holder.WorldPosition end
+    if holder:IsA("BasePart") then return holder.Position end
+    if holder:IsA("Model") then
+        local pp = holder.PrimaryPart or holder:FindFirstChildWhichIsA("BasePart", true)
+        if pp then return pp.Position end
+    end
+    return nil
+end
+
+local function isOnMap(pos)
+    return pos ~= nil and math.abs(pos.Y) < 2500 and math.abs(pos.X) < 5000 and math.abs(pos.Z) < 5000
+end
+
+local function isPerfection(character)
+    return character ~= nil and character:GetAttribute("Moveset") == "Mahito"
+end
+
+local function getStoredHumanCount(character)
+    if not character then return 0 end
+    local info = character:FindFirstChild("Info")
+    local stored = info and info:FindFirstChild("Stored")
+    if not stored then return 0 end
+    local n = 0
+    for _, c in ipairs(stored:GetChildren()) do
+        if string.find(string.lower(c.Name), "transfig") then n = n + 1 end
+    end
+    return n
+end
+
+local CFG_FILE = "jjs_item_keeper_cfg.txt"
+local function loadKeeperConfig()
+    local ok, raw = pcall(function()
+        if type(isfile) == "function" and not isfile(CFG_FILE) then return nil end
+        if type(readfile) ~= "function" then return nil end
+        return readfile(CFG_FILE)
+    end)
+    if not ok or type(raw) ~= "string" then return end
+    for line in raw:gmatch("[^\r\n]+") do
+        local k, v = line:match("^([%w_]+)=(.*)$")
+        if k == "autoPickup" then State.AutoKeepItem = (v == "true")
+        elseif k == "keepLastHeld" then State.KeepLastHeld = (v == "true")
+        elseif k == "lockDropKey" then State.LockDropKey = (v == "true")
+        elseif k == "ragdollRecover" then State.RagdollRecover = (v == "true")
+        elseif k == "waitRagdoll" then State.WaitRagdoll = (v == "true")
+        elseif k == "anyItem" then State.AnyItemPickup = (v == "true")
+        elseif k == "presets" then
+            table.clear(State.PresetItems)
+            for item in v:gmatch("[^|]+") do
+                if item ~= "" then State.PresetItems[item] = true end
+            end
+        end
+    end
+end
+
+local function saveKeeperConfig()
+    if type(writefile) ~= "function" then return end
+    local presetList = {}
+    for name, enabled in pairs(State.PresetItems) do
+        if enabled then table.insert(presetList, name) end
+    end
+    table.sort(presetList)
+    local lines = {
+        "autoPickup=" .. tostring(State.AutoKeepItem),
+        "keepLastHeld=" .. tostring(State.KeepLastHeld),
+        "lockDropKey=" .. tostring(State.LockDropKey),
+        "ragdollRecover=" .. tostring(State.RagdollRecover),
+        "waitRagdoll=" .. tostring(State.WaitRagdoll),
+        "anyItem=" .. tostring(State.AnyItemPickup),
+        "presets=" .. table.concat(presetList, "|"),
+    }
+    pcall(writefile, CFG_FILE, table.concat(lines, "\n"))
+end
+
+loadKeeperConfig()
+
+local function inspectHeldItem(character)
+    if not character then return nil, nil, false end
+    local info = character:FindFirstChild("Info")
+    local item = info and info:FindFirstChild("Item")
+    if item then
+        local name = nil
+        if item:IsA("ObjectValue") and item.Value then
+            name = item.Value.Name
+        elseif item:IsA("StringValue") and item.Value ~= "" then
+            name = item.Value
+        end
+        if not name then
+            local attr = item:GetAttribute("Name") or item:GetAttribute("Item")
+            if type(attr) == "string" and attr ~= "" then name = attr end
+        end
+        if not name then name = item.Name end
+        return name, item, string.find(string.lower(name), "transfig") ~= nil
+    end
+
+    -- Fallback: detect welded item part/model on character or inside workspace.Items
+    for _, child in ipairs(character:GetChildren()) do
+        if child:IsA("BasePart") and child:FindFirstChildOfClass("ProximityPrompt") then
+            return child.Name, child, string.find(string.lower(child.Name), "transfig") ~= nil
+        end
+    end
+    if ItemsFolder then
+        for _, it in ipairs(ItemsFolder:GetChildren()) do
+            local w = it:FindFirstChild("Weld")
+            if w and w:IsA("JointInstance") then
+                if (w.Part0 and w.Part0:IsDescendantOf(character)) or (w.Part1 and w.Part1:IsDescendantOf(character)) then
+                    return it.Name, it, string.find(string.lower(it.Name), "transfig") ~= nil
+                end
+            end
+        end
+    end
+    return nil, nil, false
+end
+
+local function isC4ItemName(name)
+    if not name then return false end
+    local l = normalizeName(name)
+    return l == "tnt" or l == "c4" or string.find(l, "c4", 1, true) ~= nil
+        or string.find(l, "tnt", 1, true) ~= nil
+        or string.find(l, "eye bomb", 1, true) ~= nil
+        or string.find(l, "hazenoki", 1, true) ~= nil
+        or string.find(l, "bomb", 1, true) ~= nil
+end
+
+local function isPresetItem(name)
+    if not name then return false end
+    if State.PresetItems[name] then return true end
+    for pname, enabled in pairs(State.PresetItems) do
+        if enabled and namesMatch(name, pname) then return true end
+    end
+    return false
+end
+
+local DisabledDropConns = {}
+local function setDropKeyLock(enabled)
+    if type(getconnections) ~= "function" then return end
+    local ok, sig = pcall(function()
+        return ReplicatedStorage.Keybind.Combat["Drop Item"].Pressed
+    end)
+    if not ok or not sig then return end
+    if enabled then
+        for _, c in ipairs(getconnections(sig)) do
+            if c.Enabled then
+                pcall(function()
+                    c:Disable()
+                    DisabledDropConns[c] = true
+                end)
+            end
+        end
+    else
+        for c in pairs(DisabledDropConns) do
+            pcall(function() c:Enable() end)
+            DisabledDropConns[c] = nil
+        end
+    end
+end
+
+local function isItemAllowedToKeep(heldName, isHuman, character)
+    if State.AutoEatHumans and isPerfection(character) and isHuman then return true end
+    if State.SelectedItem and (State.AutoGrabUseSelected or State.PendingUseOnce) and namesMatch(heldName, State.SelectedItem) then
+        return true
+    end
+    if State.AutoC4 and isC4ItemName(heldName) then
+        return true
+    end
+    if State.AutoKeepItem and (State.AnyItemPickup or isPresetItem(heldName)) then
+        return true
+    end
+    return false
+end
+
+local function isBlocking(character)
+    if State.BlockHeld then return true end
+    if not character then return false end
+    local info = character:FindFirstChild("Info")
+    if info and (info:FindFirstChild("Block") or info:FindFirstChild("Blocking")) then return true end
+    return character:GetAttribute("Blocking") == true
+end
+
+local function triggerSummonPause(sec)
+    if not State.PauseOnSummon then return end
+    local t = os.clock() + (sec or 3.0)
+    if t > State.SummonPauseUntil then State.SummonPauseUntil = t end
+end
+
+local function isSummonPaused(character)
+    if not State.PauseOnSummon then return false end
+    if isBlocking(character) then
+        triggerSummonPause(3.0)
+        return true
+    end
+    return os.clock() < State.SummonPauseUntil
+end
+
+local function getLivePromptItemName(prompt, meta)
+    if meta and meta.rootItem and meta.rootItem.Parent == ItemsFolder then
+        return meta.rootItem.Name
+    end
+    if prompt and prompt.Parent then
+        if prompt.ObjectText and prompt.ObjectText ~= "" then return prompt.ObjectText end
+        return prompt.Parent.Name
+    end
+    return meta and meta.itemName or nil
+end
+
+local function safeFirePrompt(prompt, cooldown, expectedName)
+    if not prompt or not prompt.Parent or not prompt.Enabled then return false end
+    if expectedName then
+        local meta = ItemPromptCache[prompt]
+        if not namesMatch(getLivePromptItemName(prompt, meta), expectedName) then return false end
+    elseif ItemPromptCache[prompt] ~= nil and State.BlockRandomItems then
+        return false
+    end
+    local now = os.clock()
+    if now - (PromptCooldowns[prompt] or 0) < (cooldown or 0.12) then return false end
+    PromptCooldowns[prompt] = now
+    local origHold = prompt.HoldDuration
+    if origHold > 0 then
+        prompt.HoldDuration = 0
+        fireproximityprompt(prompt)
+        task.delay(0.02, function()
+            if prompt and prompt.Parent and not PresentCache[prompt] and not ExtraPromptCache[prompt] then
+                prompt.HoldDuration = origHold
+            end
+        end)
+    else
+        fireproximityprompt(prompt)
+    end
+    return true
+end
+
+local function patchPresentPrompt(prompt)
+    if not prompt or not prompt.Parent then return end
+    if State.InstaPresents then
+        if prompt:GetAttribute("OrigHold") == nil then prompt:SetAttribute("OrigHold", prompt.HoldDuration) end
+        if prompt:GetAttribute("OrigDist") == nil then prompt:SetAttribute("OrigDist", prompt.MaxActivationDistance) end
+        prompt.HoldDuration = 0
+        prompt.RequiresLineOfSight = false
+        prompt.MaxActivationDistance = FarmSpeeds[State.FarmSpeedIndex].reach
+    else
+        local oh = prompt:GetAttribute("OrigHold")
+        if oh ~= nil then prompt.HoldDuration = oh end
+        local od = prompt:GetAttribute("OrigDist")
+        if od ~= nil then prompt.MaxActivationDistance = od end
+    end
+end
+
+local function patchExtraPrompt(prompt)
+    if not prompt or not prompt.Parent then return end
+    if State.InstaSnowVend then
+        if prompt:GetAttribute("OrigHold") == nil then prompt:SetAttribute("OrigHold", prompt.HoldDuration) end
+        prompt.HoldDuration = 0
+        prompt.RequiresLineOfSight = false
+    else
+        local oh = prompt:GetAttribute("OrigHold")
+        if oh ~= nil then prompt.HoldDuration = oh end
+    end
+end
+
+local function restoreAllPrompts()
+    for p in pairs(PresentCache) do
+        if p and p.Parent then
+            local oh = p:GetAttribute("OrigHold")
+            if oh ~= nil then p.HoldDuration = oh p:SetAttribute("OrigHold", nil) end
+            local od = p:GetAttribute("OrigDist")
+            if od ~= nil then p.MaxActivationDistance = od p:SetAttribute("OrigDist", nil) end
+        end
+    end
+    for p in pairs(ExtraPromptCache) do
+        if p and p.Parent then
+            local oh = p:GetAttribute("OrigHold")
+            if oh ~= nil then p.HoldDuration = oh p:SetAttribute("OrigHold", nil) end
+        end
+    end
+end
+
+local function getNearestEnemy(rootPos, maxRange, playersOnly)
+    if not CharactersFolder or not rootPos then return nil end
+    local myChar = LocalPlayer.Character
+    local best, bestDist = nil, maxRange or 120
+    for _, char in ipairs(CharactersFolder:GetChildren()) do
+        if char ~= myChar then
+            if not playersOnly or Players:GetPlayerFromCharacter(char) ~= nil then
+                local hrp = char:FindFirstChild("HumanoidRootPart")
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hrp and hum and hum.Health > 0 then
+                    local d = (rootPos - hrp.Position).Magnitude
+                    if d < bestDist then bestDist = d best = char end
+                end
+            end
+        end
+    end
+    return best
+end
+
+local function findAliveCharacterByName(targetName)
+    if not CharactersFolder or not targetName then return nil end
+    local myChar = LocalPlayer.Character
+    for _, char in ipairs(CharactersFolder:GetChildren()) do
+        if char ~= myChar and char.Name == targetName then
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if hrp and hum and hum.Health > 0 then
+                return char, hrp
+            end
+        end
+    end
+    return nil
+end
+
+local function getC4Target(rootPos)
+    if not rootPos then return nil end
+    local maxRange = State.C4InfRange and math.huge or 45
+    if State.C4TargetName then
+        local char, hrp = findAliveCharacterByName(State.C4TargetName)
+        if char and hrp and (hrp.Position - rootPos).Magnitude <= maxRange then
+            return char
+        end
+    end
+    return getNearestEnemy(rootPos, maxRange, State.C4PlayersOnly)
+end
+
+local function walkToward(root, humanoid, destPos)
+    if not root or not humanoid or not destPos then return end
+    local rootPos = root.Position
+    if (rootPos - destPos).Magnitude <= 14 then
+        PathState.waypoints = nil
+        humanoid:MoveTo(destPos)
+        return
+    end
+    local now = os.clock()
+    local need = (not PathState.waypoints) or (not PathState.targetPos)
+        or ((PathState.targetPos - destPos).Magnitude > 8) or (now - State.LastPathTick >= 0.85)
+    if need and not PathState.computing then
+        PathState.computing = true
+        State.LastPathTick = now
+        PathState.targetPos = destPos
+        task.spawn(function()
+            local path = PathfindingService:CreatePath({ AgentRadius = 2.5, AgentHeight = 5, AgentCanJump = true })
+            local ok = pcall(function() path:ComputeAsync(rootPos, destPos) end)
+            if ok and path.Status == Enum.PathStatus.Success then
+                local wps = path:GetWaypoints()
+                if wps and wps[2] then PathState.waypoints = wps PathState.index = 2 else PathState.waypoints = nil end
+            else
+                PathState.waypoints = nil
+            end
+            PathState.computing = false
+        end)
+    end
+    if PathState.waypoints and PathState.waypoints[PathState.index] then
+        local wp = PathState.waypoints[PathState.index]
+        if (Vector3.new(rootPos.X, wp.Position.Y, rootPos.Z) - wp.Position).Magnitude <= 4.5 then
+            PathState.index = PathState.index + 1
+            wp = PathState.waypoints[PathState.index]
+        end
+        if wp then
+            if wp.Action == Enum.PathWaypointAction.Jump then humanoid.Jump = true end
+            humanoid:MoveTo(wp.Position)
+            return
+        end
+    end
+    humanoid:MoveTo(destPos)
+end
+
+local function eatTransfiguredHumanNow()
+    local char = LocalPlayer.Character
+    if not char then return false end
+    local _, item, isHuman = inspectHeldItem(char)
+    if not item or not isHuman then return false end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local target = root and getNearestEnemy(root.Position) or nil
+    local mode = EatModes[State.EatModeIndex]
+    State.LastActionKind = "Eat"
+    State.LastActionTime = os.clock()
+    if mode == "Auto" then
+        if item:FindFirstChild("M2") then M2Remote:FireServer()
+        elseif MahitoRightRemote then MahitoRightRemote:FireServer(target)
+        else M2Remote:FireServer() end
+    elseif mode == "M2" then M2Remote:FireServer()
+    elseif mode == "R" then
+        if MahitoRightRemote then MahitoRightRemote:FireServer(target) else M2Remote:FireServer() end
+    elseif mode == "M1" then M1Remote:FireServer(false, target) end
+    return true
+end
+
+local function useCurrentItemNow()
+    local char = LocalPlayer.Character
+    if not char then return false end
+    local _, item = inspectHeldItem(char)
+    if not item then return false end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local target = root and (State.C4InfRange and getC4Target(root.Position) or getNearestEnemy(root.Position)) or nil
+    local mode = UseModes[State.UseModeIndex]
+    State.LastActionKind = "Use"
+    State.LastActionTime = os.clock()
+    if mode == "M1" or mode == "Both" then
+        M1Remote:FireServer(false, target)
+        if item:FindFirstChild("M1Deactivated") then
+            task.defer(function() M1DeactRemote:FireServer(false, target) end)
+        end
+    end
+    if mode == "M2" or mode == "Both" then
+        if item:FindFirstChild("M2") or mode == "M2" then M2Remote:FireServer() end
+    end
+    return true
+end
+
+local function fireDropIfHolding(forceDrop, isBlocked)
+    local char = LocalPlayer.Character
+    if not char then return false end
+    local _, item, isHuman = inspectHeldItem(char)
+    if not item then return false end
+    if not forceDrop and isSummonPaused(char) then return false end
+    if not forceDrop and not isBlocked and State.AutoEatHumans and isPerfection(char) and isHuman then
+        eatTransfiguredHumanNow()
+        return false
+    end
+    State.LastActionKind = isBlocked and "BlockedDrop" or "Drop"
+    State.LastActionTime = os.clock()
+    DropRemote:FireServer()
+    return true
+end
+
+local function clearEspFor(target, tbl)
+    local e = tbl[target]
+    if e then
+        if e.highlight and e.highlight.Parent then e.highlight:Destroy() end
+        if e.billboard and e.billboard.Parent then e.billboard:Destroy() end
+        tbl[target] = nil
+    end
+end
+
+local function clearAllEsp(tbl)
+    for t in pairs(tbl) do clearEspFor(t, tbl) end
+end
+
+local function getEspColor(itemName)
+    if State.SelectedItem == itemName or isPresetItem(itemName) then return Color3.fromRGB(80, 255, 130), 0.2, 14 end
+    if isC4ItemName(itemName) then return Color3.fromRGB(255, 85, 85), 0.2, 14 end
+    if itemName == "Transfigured Human" then return Color3.fromRGB(195, 105, 255), 0.25, 13 end
+    if RareItems[itemName] then return Color3.fromRGB(255, 200, 60), 0.35, 13 end
+    return Color3.fromRGB(90, 215, 255), 0.55, 11
+end
+
+local function createItemEsp(itemInst)
+    if not State.ItemESP or not itemInst or not itemInst.Parent or EspObjects[itemInst] then return end
+    local adornee = itemInst:IsA("BasePart") and itemInst or itemInst:FindFirstChildWhichIsA("BasePart", true)
+    if not adornee or not isOnMap(adornee.Position) then return end
+    local color, fillT, textSize = getEspColor(itemInst.Name)
+
+    local hl = Instance.new("Highlight")
+    hl.Name = "JJSSuiteHL"
+    hl.FillColor = color
+    hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+    hl.FillTransparency = fillT
+    hl.OutlineTransparency = 0
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Adornee = itemInst
+    hl.Parent = itemInst
+
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "JJSSuiteTag"
+    bb.Size = UDim2.new(0, 155, 0, 22)
+    bb.StudsOffset = Vector3.new(0, 2.4, 0)
+    bb.AlwaysOnTop = true
+    bb.MaxDistance = 400
+    bb.Adornee = adornee
+    bb.Parent = adornee
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 1, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = textSize
+    lbl.TextColor3 = color
+    lbl.TextStrokeTransparency = 0.2
+    lbl.Text = itemInst.Name
+    lbl.Parent = bb
+
+    EspObjects[itemInst] = { highlight = hl, billboard = bb, label = lbl, adornee = adornee, name = itemInst.Name }
+end
+
+local function refreshEspColors()
+    for target, entry in pairs(EspObjects) do
+        if target and target.Parent and entry.highlight and entry.label then
+            local color, fillT, textSize = getEspColor(entry.name)
+            entry.highlight.FillColor = color
+            entry.highlight.FillTransparency = fillT
+            entry.label.TextColor3 = color
+            entry.label.TextSize = textSize
+        end
+    end
+end
+
+local function createPlayerEsp(char)
+    if not State.PlayerESP or not char or not char.Parent or char == LocalPlayer.Character or PlayerEspObjects[char] then return end
+    local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+    if not head then return end
+
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "JJSPlayerTag"
+    bb.Size = UDim2.new(0, 190, 0, 36)
+    bb.StudsOffset = Vector3.new(0, 3.2, 0)
+    bb.AlwaysOnTop = true
+    bb.MaxDistance = 320
+    bb.Adornee = head
+    bb.Parent = head
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 1, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 11
+    lbl.TextColor3 = Color3.fromRGB(235, 240, 250)
+    lbl.TextStrokeTransparency = 0.2
+    lbl.Text = char.Name
+    lbl.Parent = bb
+
+    PlayerEspObjects[char] = { billboard = bb, label = lbl, adornee = head }
+end
+
+local function cachePresentPrompt(inst)
+    if inst:IsA("ProximityPrompt") then
+        PresentCache[inst] = inst.Parent
+        patchPresentPrompt(inst)
+    end
+end
+
+local function cacheItemPrompt(inst)
+    if inst:IsA("ProximityPrompt") then
+        local rootItem = inst
+        while rootItem and rootItem.Parent ~= ItemsFolder do rootItem = rootItem.Parent end
+        ItemPromptCache[inst] = { holder = inst.Parent, itemName = rootItem and rootItem.Name or inst.ObjectText, rootItem = rootItem }
+    end
+end
+
+local function cacheExtraPrompt(inst)
+    if inst:IsA("ProximityPrompt") then
+        ExtraPromptCache[inst] = true
+        patchExtraPrompt(inst)
+    end
+end
+
+for _, d in ipairs(PresentsFolder:GetDescendants()) do cachePresentPrompt(d) end
+if SnowFolder then for _, d in ipairs(SnowFolder:GetDescendants()) do cacheExtraPrompt(d) end end
+if VendingFolder then for _, d in ipairs(VendingFolder:GetDescendants()) do cacheExtraPrompt(d) end end
+for _, item in ipairs(ItemsFolder:GetChildren()) do
+    createItemEsp(item)
+    for _, d in ipairs(item:GetDescendants()) do cacheItemPrompt(d) end
+    cacheItemPrompt(item)
+end
+
+track(PresentsFolder.DescendantAdded:Connect(cachePresentPrompt))
+track(PresentsFolder.DescendantRemoving:Connect(function(i) PresentCache[i] = nil PromptCooldowns[i] = nil end))
+track(ItemsFolder.ChildAdded:Connect(function(item)
+    task.defer(function() if State.Running and State.ItemESP then createItemEsp(item) end end)
+end))
+track(ItemsFolder.ChildRemoved:Connect(function(item) clearEspFor(item, EspObjects) end))
+track(ItemsFolder.DescendantAdded:Connect(cacheItemPrompt))
+track(ItemsFolder.DescendantRemoving:Connect(function(i) ItemPromptCache[i] = nil PromptCooldowns[i] = nil end))
+
+local function grabSpecificItemNow(rootPos, onlyName)
+    if not onlyName then return 0 end
+    local char = LocalPlayer.Character
+    local _, heldObj = inspectHeldItem(char)
+    if heldObj then return 0 end
+    if not rootPos then
+        local r = char and char:FindFirstChild("HumanoidRootPart")
+        if not r then return 0 end
+        rootPos = r.Position
+    end
+    local best, bestDist = nil, math.huge
+    for prompt, meta in pairs(ItemPromptCache) do
+        if prompt and prompt.Parent and prompt.Enabled and namesMatch(getLivePromptItemName(prompt, meta), onlyName) then
+            local pos = getHolderPosition(meta.holder)
+            if pos and isOnMap(pos) then
+                local d = (rootPos - pos).Magnitude
+                if d <= prompt.MaxActivationDistance + 1.5 and d < bestDist then bestDist = d best = prompt end
+            end
+        end
+    end
+    if best and safeFirePrompt(best, FarmSpeeds[State.FarmSpeedIndex].itemCd, onlyName) then return 1 end
+    return 0
+end
+
+local function findNearestItemByName(rootPos, targetName)
+    if not rootPos or not targetName then return nil, nil, math.huge end
+    local bp, bpos, bd = nil, nil, math.huge
+    for prompt, meta in pairs(ItemPromptCache) do
+        if prompt and prompt.Parent and prompt.Enabled and namesMatch(getLivePromptItemName(prompt, meta), targetName) then
+            local pos = getHolderPosition(meta.holder)
+            if pos and isOnMap(pos) then
+                local d = (rootPos - pos).Magnitude
+                if d < bd then bd = d bp = prompt bpos = pos end
+            end
+        end
+    end
+    return bp, bpos, bd
+end
+
+local function findNearestC4Prompt(rootPos)
+    if not rootPos then return nil, nil, math.huge, nil end
+    local bp, bpos, bd, bname = nil, nil, math.huge, nil
+    for prompt, meta in pairs(ItemPromptCache) do
+        if prompt and prompt.Parent and prompt.Enabled then
+            local nm = getLivePromptItemName(prompt, meta)
+            if isC4ItemName(nm) then
+                local pos = getHolderPosition(meta.holder)
+                if pos and isOnMap(pos) then
+                    local d = (rootPos - pos).Magnitude
+                    if d < bd then bd = d bp = prompt bpos = pos bname = nm end
+                end
+            end
+        end
+    end
+    return bp, bpos, bd, bname
+end
+
+local function tryAutoRePickup(rootPos, char)
+    if not rootPos or not char then return false end
+    if State.WaitRagdoll then
+        local rag = char:GetAttribute("Ragdoll")
+        if type(rag) == "number" and rag > 0 then return false end
+    end
+    local now = os.clock()
+    if now - State.LastRePickupTick < 0.14 then return false end
+
+    local bestPrompt, bestName, bestScore = nil, nil, math.huge
+    for prompt, meta in pairs(ItemPromptCache) do
+        if prompt and prompt.Parent and prompt.Enabled then
+            local nm = getLivePromptItemName(prompt, meta)
+            local wanted = State.AnyItemPickup or isPresetItem(nm)
+            if not wanted and State.KeepLastHeld then
+                if State.LastHeldInstance and meta.rootItem == State.LastHeldInstance then
+                    wanted = true
+                elseif State.LastHeldName and namesMatch(nm, State.LastHeldName) then
+                    wanted = true
+                end
+            end
+            if wanted then
+                local pos = getHolderPosition(meta.holder)
+                if pos and isOnMap(pos) then
+                    local d = (rootPos - pos).Magnitude
+                    local maxD = (prompt.MaxActivationDistance and prompt.MaxActivationDistance > 0) and prompt.MaxActivationDistance or 10
+                    if d <= maxD + 1.5 then
+                        local score = (State.LastHeldInstance and meta.rootItem == State.LastHeldInstance) and (d - 100) or d
+                        if score < bestScore then
+                            bestScore = score
+                            bestPrompt = prompt
+                            bestName = nm
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if bestPrompt and safeFirePrompt(bestPrompt, 0.14, bestName) then
+        State.LastRePickupTick = now
+        State.RePickupCount = State.RePickupCount + 1
+        return true
+    end
+    return false
+end
+
+local function useC4Now(char, rootPos, ignoreCooldown)
+    if not char or not rootPos then return false end
+    local now = os.clock()
+    if not ignoreCooldown and now - State.LastC4UseTick < 0.25 then return false end
+    local heldName, item = inspectHeldItem(char)
+    if not item or not isC4ItemName(heldName) then return false end
+    local target = getC4Target(rootPos)
+    if not target then return false end
+    State.LastC4UseTick = now
+    State.LastActionKind = "C4"
+    State.LastActionTime = now
+    M1Remote:FireServer(false, target)
+    if item:FindFirstChild("M1Deactivated") then
+        task.defer(function() M1DeactRemote:FireServer(false, target) end)
+    end
+    State.C4UsedCount = State.C4UsedCount + 1
+    return true
+end
+
+local function fireReadyPresentsParallel(rootPos)
+    local cfg = FarmSpeeds[State.FarmSpeedIndex]
+    local fired = 0
+    for prompt, holder in pairs(PresentCache) do
+        if prompt and prompt.Parent and prompt.Enabled then
+            local pos = getHolderPosition(holder)
+            if pos and (rootPos - pos).Magnitude <= cfg.reach then
+                if State.InstaPresents then
+                    if prompt.HoldDuration ~= 0 then prompt.HoldDuration = 0 end
+                    if prompt.MaxActivationDistance < cfg.reach then prompt.MaxActivationDistance = cfg.reach end
+                end
+                if safeFirePrompt(prompt, cfg.presentCd, nil) then
+                    fired = fired + 1
+                    if not State.MultiGiftBurst then break end
+                end
+            end
+        end
+    end
+    return fired
+end
+
+local function bindCharacter(character)
+    if not character then return end
+    local info = character:WaitForChild("Info", 5)
+    if info then
+        track(info.ChildAdded:Connect(function(child)
+            if not State.Running then return end
+            if child.Name == "Block" or child.Name == "Blocking" then
+                triggerSummonPause(3.0)
+                return
+            end
+            if child.Name == "Item" then
+                State.OpenedCount = State.OpenedCount + 1
+                if isSummonPaused(character) then return end
+                task.defer(function()
+                    if not State.Running or not character.Parent or isSummonPaused(character) then return end
+                    local heldName, curItem, isHuman = inspectHeldItem(character)
+                    if not curItem then return end
+                    if State.AutoEatHumans and isPerfection(character) and isHuman then
+                        eatTransfiguredHumanNow()
+                        return
+                    end
+                    if State.SelectedItem and State.PendingUseOnce and namesMatch(heldName, State.SelectedItem) then
+                        State.PendingUseOnce = false
+                        useCurrentItemNow()
+                        return
+                    end
+                    if State.SelectedItem and State.AutoGrabUseSelected and namesMatch(heldName, State.SelectedItem) then
+                        return
+                    end
+                    if State.AutoC4 and isC4ItemName(heldName) then
+                        return
+                    end
+                    if State.BlockRandomItems and (State.AutoOpen or State.AutoEatHumans or State.AutoGrabUseSelected) then
+                        if not isItemAllowedToKeep(heldName, isHuman, character) then
+                            fireDropIfHolding(true, true)
+                            return
+                        end
+                    end
+                    if State.AutoDrop and State.AutoOpen and State.NearPresents then
+                        fireDropIfHolding(false, false)
+                    end
+                end)
+            end
+        end))
+        track(info.ChildRemoved:Connect(function(child)
+            if not State.Running or child.Name ~= "Item" then return end
+            if os.clock() - State.LastActionTime <= 1.5 then
+                if State.LastActionKind == "Eat" then State.EatenCount = State.EatenCount + 1
+                elseif State.LastActionKind == "Drop" then State.DroppedCount = State.DroppedCount + 1
+                elseif State.LastActionKind == "BlockedDrop" then State.BlockedDropCount = State.BlockedDropCount + 1 end
+                State.LastActionKind = nil
+            end
+            task.defer(function()
+                if not State.Running or not character.Parent or isSummonPaused(character) then return end
+                local root = character:FindFirstChild("HumanoidRootPart")
+                if not root then return end
+                if isPerfection(character) and State.AutoEatHumans and grabSpecificItemNow(root.Position, "Transfigured Human") > 0 then
+                    return
+                end
+                if State.AutoOpen then fireReadyPresentsParallel(root.Position) end
+            end)
+        end))
+    end
+
+    local moveset = character:WaitForChild("Moveset", 5)
+    if moveset then
+        local function hookDiv(m)
+            if m.Name == "Divergent Fist" then
+                track(m:GetAttributeChangedSignal("LastUse"):Connect(function()
+                    if not State.Running or not State.AutoBlackFlash or not DivActivated then return end
+                    local lu = m:GetAttribute("LastUse") or 0
+                    if lu > State.LastDivUse then
+                        State.LastDivUse = lu
+                        task.delay(State.BlackFlashDelay, function()
+                            if State.Running and State.AutoBlackFlash then
+                                DivActivated:FireServer()
+                            end
+                        end)
+                    end
+                end))
+            end
+        end
+        for _, m in ipairs(moveset:GetChildren()) do hookDiv(m) end
+        track(moveset.ChildAdded:Connect(hookDiv))
+    end
+end
+
+if LocalPlayer.Character then task.spawn(bindCharacter, LocalPlayer.Character) end
+track(LocalPlayer.CharacterAdded:Connect(bindCharacter))
+
+if NanamiEffects and NanamiRight then
+    track(NanamiEffects.OnClientEvent:Connect(function(effectName, player, targetChar, ratioGui, ratioBool, duration, startTime)
+        if not State.Running or not State.AutoRatio then return end
+        if effectName ~= "SpawnRatio" or player ~= LocalPlayer then return end
+        if type(duration) ~= "number" or type(startTime) ~= "number" then return end
+        State.RatioSpawns = State.RatioSpawns + 1
+        table.insert(ActiveRatios, {
+            targetChar = targetChar,
+            ratioGui = ratioGui,
+            ratioBool = ratioBool,
+            duration = duration,
+            startTime = startTime,
+            fired = false,
+        })
+        if ratioBool and ratioBool:IsA("BoolValue") then
+            local c
+            c = ratioBool.Changed:Connect(function(v)
+                if v == true then
+                    State.RatioHits = State.RatioHits + 1
+                    if c then c:Disconnect() end
+                end
+            end)
+            track(c)
+        end
+    end))
+end
+
+local GuiParent = getGuiParent()
+if _G.__JJSSuiteGui and _G.__JJSSuiteGui.Parent then
+    pcall(function() _G.__JJSSuiteGui:Destroy() end)
+end
+for _, name in ipairs({ "JJSSuiteGui", "AutoPresentGui", "SpeedPatcherGui", "NanamiRatioGui" }) do
+    local old = GuiParent:FindFirstChild(name)
+    if old then old:Destroy() end
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "UI_" .. HttpService:GenerateGUID(false):sub(1, 8)
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = GuiParent
+_G.__JJSSuiteGui = ScreenGui
+
+local FULL_W, FULL_H = 340, 484
+
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Size = UDim2.new(0, FULL_W, 0, 0)
+Main.Position = UDim2.new(0, 26, 0.5, -math.floor(FULL_H / 2))
+Main.BackgroundColor3 = Color3.fromRGB(14, 16, 22)
+Main.BorderSizePixel = 0
+Main.ClipsDescendants = true
+Main.Active = true
+Main.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 12)
+MainCorner.Parent = Main
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(72, 86, 124)
+MainStroke.Thickness = 1.2
+MainStroke.Parent = Main
+
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(1, 0, 0, 38)
+TopBar.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+TopBar.BorderSizePixel = 0
+TopBar.Parent = Main
+
+local TopCorner = Instance.new("UICorner")
+TopCorner.CornerRadius = UDim.new(0, 12)
+TopCorner.Parent = TopBar
+
+local TopFix = Instance.new("Frame")
+TopFix.Size = UDim2.new(1, 0, 0, 12)
+TopFix.Position = UDim2.new(0, 0, 1, -12)
+TopFix.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+TopFix.BorderSizePixel = 0
+TopFix.Parent = TopBar
+
+local AccentLine = Instance.new("Frame")
+AccentLine.Size = UDim2.new(1, 0, 0, 2)
+AccentLine.Position = UDim2.new(0, 0, 1, -2)
+AccentLine.BackgroundColor3 = Color3.fromRGB(92, 148, 255)
+AccentLine.BorderSizePixel = 0
+AccentLine.Parent = TopBar
+
+local AccentGrad = Instance.new("UIGradient")
+AccentGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(80, 175, 255)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(165, 95, 255)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(245, 195, 75)),
+})
+AccentGrad.Parent = AccentLine
+
+local StatusDot = Instance.new("Frame")
+StatusDot.Size = UDim2.new(0, 10, 0, 10)
+StatusDot.Position = UDim2.new(0, 12, 0.5, -5)
+StatusDot.BackgroundColor3 = Color3.fromRGB(70, 225, 130)
+StatusDot.BorderSizePixel = 0
+StatusDot.Parent = TopBar
+
+local DotCorner = Instance.new("UICorner")
+DotCorner.CornerRadius = UDim.new(1, 0)
+DotCorner.Parent = StatusDot
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -96, 1, 0)
+Title.Position = UDim2.new(0, 28, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 14
+Title.TextColor3 = Color3.fromRGB(242, 246, 255)
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Text = "JJS Suite All In One"
+Title.Parent = TopBar
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 24, 0, 24)
+CloseBtn.Position = UDim2.new(1, -32, 0, 7)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(190, 56, 70)
+CloseBtn.BorderSizePixel = 0
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 12
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.Text = "X"
+CloseBtn.Parent = TopBar
+local CloseC = Instance.new("UICorner") CloseC.CornerRadius = UDim.new(0, 6) CloseC.Parent = CloseBtn
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 24, 0, 24)
+MinBtn.Position = UDim2.new(1, -60, 0, 7)
+MinBtn.BackgroundColor3 = Color3.fromRGB(48, 56, 76)
+MinBtn.BorderSizePixel = 0
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 14
+MinBtn.TextColor3 = Color3.fromRGB(235, 240, 250)
+MinBtn.Text = "-"
+MinBtn.Parent = TopBar
+local MinC = Instance.new("UICorner") MinC.CornerRadius = UDim.new(0, 6) MinC.Parent = MinBtn
+
+local Body = Instance.new("Frame")
+Body.Size = UDim2.new(1, -20, 1, -48)
+Body.Position = UDim2.new(0, 10, 0, 44)
+Body.BackgroundTransparency = 1
+Body.Parent = Main
+
+local TabBar = Instance.new("Frame")
+TabBar.Size = UDim2.new(1, 0, 0, 30)
+TabBar.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+TabBar.BorderSizePixel = 0
+TabBar.Parent = Body
+local TabBarC = Instance.new("UICorner") TabBarC.CornerRadius = UDim.new(0, 8) TabBarC.Parent = TabBar
+
+local TabIndicator = Instance.new("Frame")
+TabIndicator.Size = UDim2.new(0.2, -4, 0, 24)
+TabIndicator.Position = UDim2.new(0, 2, 0, 3)
+TabIndicator.BackgroundColor3 = Color3.fromRGB(64, 118, 228)
+TabIndicator.BorderSizePixel = 0
+TabIndicator.ZIndex = 1
+TabIndicator.Parent = TabBar
+local TabIndC = Instance.new("UICorner") TabIndC.CornerRadius = UDim.new(0, 6) TabIndC.Parent = TabIndicator
+
+local TabDefs = {
+    { key = "Farm", label = "Farm", color = Color3.fromRGB(64, 118, 228) },
+    { key = "Items", label = "Items", color = Color3.fromRGB(48, 165, 115) },
+    { key = "Combat", label = "Combat", color = Color3.fromRGB(145, 76, 225) },
+    { key = "Move", label = "Move", color = Color3.fromRGB(56, 152, 225) },
+    { key = "Extras", label = "Extras", color = Color3.fromRGB(215, 152, 46) },
+}
+
+local TabButtons = {}
+local Pages = {}
+
+for i, def in ipairs(TabDefs) do
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0.2, 0, 1, 0)
+    b.Position = UDim2.new((i - 1) * 0.2, 0, 0, 0)
+    b.BackgroundTransparency = 1
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 11
+    b.TextColor3 = i == 1 and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(165, 175, 198)
+    b.Text = def.label
+    b.ZIndex = 2
+    b.Parent = TabBar
+    TabButtons[def.key] = { btn = b, index = i, color = def.color }
+
+    local p = Instance.new("ScrollingFrame")
+    p.Size = UDim2.new(1, 0, 1, -36)
+    p.Position = UDim2.new(0, 0, 0, 36)
+    p.BackgroundTransparency = 1
+    p.BorderSizePixel = 0
+    p.ScrollBarThickness = 3
+    p.CanvasSize = UDim2.new(0, 0, 0, 0)
+    p.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    p.Visible = i == 1
+    p.Parent = Body
+    local l = Instance.new("UIListLayout")
+    l.Padding = UDim.new(0, 6)
+    l.SortOrder = Enum.SortOrder.LayoutOrder
+    l.Parent = p
+    Pages[def.key] = p
+end
+
+local function setTab(tabKey)
+    State.ActiveTab = tabKey
+    local info = TabButtons[tabKey]
+    if not info then return end
+    tween(TabIndicator, 0.22, {
+        Position = UDim2.new((info.index - 1) * 0.2, 2, 0, 3),
+        BackgroundColor3 = info.color,
+    })
+    for k, entry in pairs(TabButtons) do
+        local on = k == tabKey
+        Pages[k].Visible = on
+        tween(entry.btn, 0.18, {
+            TextColor3 = on and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(165, 175, 198),
+        })
+    end
+end
+
+for k, entry in pairs(TabButtons) do
+    track(entry.btn.MouseButton1Click:Connect(function() setTab(k) end))
+end
+
+local function makeAnimToggle(parent, order, labelText, initVal, onChange)
+    local row = Instance.new("TextButton")
+    row.LayoutOrder = order
+    row.Size = UDim2.new(1, -4, 0, 30)
+    row.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
+    row.BorderSizePixel = 0
+    row.AutoButtonColor = false
+    row.Text = ""
+    row.Parent = parent
+    local rc = Instance.new("UICorner") rc.CornerRadius = UDim.new(0, 7) rc.Parent = row
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -60, 1, 0)
+    lbl.Position = UDim2.new(0, 10, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.GothamSemibold
+    lbl.TextSize = 12
+    lbl.TextColor3 = Color3.fromRGB(232, 238, 248)
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Text = labelText
+    lbl.Parent = row
+
+    local trackBg = Instance.new("Frame")
+    trackBg.Size = UDim2.new(0, 40, 0, 20)
+    trackBg.Position = UDim2.new(1, -48, 0.5, -10)
+    trackBg.BackgroundColor3 = initVal and Color3.fromRGB(48, 185, 105) or Color3.fromRGB(64, 70, 88)
+    trackBg.BorderSizePixel = 0
+    trackBg.Parent = row
+    local tc = Instance.new("UICorner") tc.CornerRadius = UDim.new(1, 0) tc.Parent = trackBg
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 14, 0, 14)
+    knob.Position = initVal and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.BorderSizePixel = 0
+    knob.Parent = trackBg
+    local kc = Instance.new("UICorner") kc.CornerRadius = UDim.new(1, 0) kc.Parent = knob
+
+    local val = initVal
+    local function setVisual(v)
+        tween(trackBg, 0.18, { BackgroundColor3 = v and Color3.fromRGB(48, 185, 105) or Color3.fromRGB(64, 70, 88) })
+        tween(knob, 0.18, { Position = v and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7) })
+    end
+
+    track(row.MouseEnter:Connect(function()
+        tween(row, 0.14, { BackgroundColor3 = Color3.fromRGB(30, 35, 48) })
+    end))
+    track(row.MouseLeave:Connect(function()
+        tween(row, 0.14, { BackgroundColor3 = Color3.fromRGB(22, 26, 36) })
+    end))
+    track(row.MouseButton1Click:Connect(function()
+        val = not val
+        setVisual(val)
+        onChange(val)
+    end))
+
+    return function(newVal)
+        val = newVal
+        setVisual(val)
+    end
+end
+
+local function makeButton(parent, order, text, color, onClick)
+    local b = Instance.new("TextButton")
+    b.LayoutOrder = order
+    b.Size = UDim2.new(1, -4, 0, 30)
+    b.BackgroundColor3 = color
+    b.BorderSizePixel = 0
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 12
+    b.TextColor3 = Color3.fromRGB(255, 255, 255)
+    b.Text = text
+    b.Parent = parent
+    local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, 7) c.Parent = b
+    track(b.MouseButton1Click:Connect(onClick))
+    return b
+end
+
+local FarmPage = Pages.Farm
+local StatsCard = Instance.new("Frame")
+StatsCard.LayoutOrder = 1
+StatsCard.Size = UDim2.new(1, -4, 0, 44)
+StatsCard.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+StatsCard.BorderSizePixel = 0
+StatsCard.Parent = FarmPage
+local scC = Instance.new("UICorner") scC.CornerRadius = UDim.new(0, 8) scC.Parent = StatsCard
+
+local StatusLabel = Instance.new("TextLabel")
+StatusLabel.Size = UDim2.new(1, -16, 0, 20)
+StatusLabel.Position = UDim2.new(0, 8, 0, 3)
+StatusLabel.BackgroundTransparency = 1
+StatusLabel.Font = Enum.Font.GothamBold
+StatusLabel.TextSize = 12
+StatusLabel.TextColor3 = Color3.fromRGB(130, 235, 165)
+StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+StatusLabel.Text = "Ready"
+StatusLabel.Parent = StatsCard
+
+local CounterLabel = Instance.new("TextLabel")
+CounterLabel.Size = UDim2.new(1, -16, 0, 18)
+CounterLabel.Position = UDim2.new(0, 8, 0, 23)
+CounterLabel.BackgroundTransparency = 1
+CounterLabel.Font = Enum.Font.Gotham
+CounterLabel.TextSize = 11
+CounterLabel.TextColor3 = Color3.fromRGB(170, 182, 205)
+CounterLabel.TextXAlignment = Enum.TextXAlignment.Left
+CounterLabel.Text = "Items 0, Stored 0, Rate 0/m"
+CounterLabel.Parent = StatsCard
+
+local setAutoOpenUI = makeAnimToggle(FarmPage, 2, "Auto Open Presents", State.AutoOpen, function(v) State.AutoOpen = v end)
+local setAutoDropUI = makeAnimToggle(FarmPage, 3, "Auto Drop At Tree Only", State.AutoDrop, function(v) State.AutoDrop = v end)
+makeAnimToggle(FarmPage, 4, "Block Random Items", State.BlockRandomItems, function(v) State.BlockRandomItems = v end)
+makeAnimToggle(FarmPage, 5, "Multi Gift Burst", State.MultiGiftBurst, function(v) State.MultiGiftBurst = v end)
+makeAnimToggle(FarmPage, 6, "Insta Presents Only", State.InstaPresents, function(v)
+    State.InstaPresents = v
+    for p in pairs(PresentCache) do patchPresentPrompt(p) end
+end)
+makeAnimToggle(FarmPage, 7, "Ground Item ESP", State.ItemESP, function(v)
+    State.ItemESP = v
+    if v then for _, item in ipairs(ItemsFolder:GetChildren()) do createItemEsp(item) end else clearAllEsp(EspObjects) end
+end)
+makeAnimToggle(FarmPage, 8, "Auto Walk Tree", State.AutoWalk, function(v) State.AutoWalk = v end)
+
+local FarmSpeedBtn = makeButton(FarmPage, 9, FarmSpeeds[State.FarmSpeedIndex].label, Color3.fromRGB(38, 46, 66), function() end)
+track(FarmSpeedBtn.MouseButton1Click:Connect(function()
+    State.FarmSpeedIndex = State.FarmSpeedIndex % 3 + 1
+    FarmSpeedBtn.Text = FarmSpeeds[State.FarmSpeedIndex].label
+    for p in pairs(PresentCache) do patchPresentPrompt(p) end
+end))
+
+makeButton(FarmPage, 10, "Drop Held Item Now", Color3.fromRGB(62, 114, 224), function()
+    fireDropIfHolding(true, false)
+end)
+
+local ItemsPage = Pages.Items
+local SelectedCard = Instance.new("TextLabel")
+SelectedCard.LayoutOrder = 1
+SelectedCard.Size = UDim2.new(1, -4, 0, 28)
+SelectedCard.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+SelectedCard.BorderSizePixel = 0
+SelectedCard.Font = Enum.Font.GothamBold
+SelectedCard.TextSize = 12
+SelectedCard.TextColor3 = Color3.fromRGB(130, 235, 165)
+SelectedCard.Text = "Selected None"
+SelectedCard.Parent = ItemsPage
+local selC = Instance.new("UICorner") selC.CornerRadius = UDim.new(0, 7) selC.Parent = SelectedCard
+
+local ItemScroll = Instance.new("ScrollingFrame")
+ItemScroll.LayoutOrder = 2
+ItemScroll.Size = UDim2.new(1, -4, 0, 178)
+ItemScroll.BackgroundColor3 = Color3.fromRGB(20, 23, 32)
+ItemScroll.BorderSizePixel = 0
+ItemScroll.ScrollBarThickness = 3
+ItemScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+ItemScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ItemScroll.Parent = ItemsPage
+local isC = Instance.new("UICorner") isC.CornerRadius = UDim.new(0, 7) isC.Parent = ItemScroll
+local isPad = Instance.new("UIPadding")
+isPad.PaddingTop = UDim.new(0, 4) isPad.PaddingBottom = UDim.new(0, 4)
+isPad.PaddingLeft = UDim.new(0, 4) isPad.PaddingRight = UDim.new(0, 4)
+isPad.Parent = ItemScroll
+local isLay = Instance.new("UIListLayout") isLay.Padding = UDim.new(0, 4) isLay.SortOrder = Enum.SortOrder.LayoutOrder isLay.Parent = ItemScroll
+
+local setAutoGrabUseUI = makeAnimToggle(ItemsPage, 3, "Auto Grab Selected (Keep Only)", State.AutoGrabUseSelected, function(v)
+    State.AutoGrabUseSelected = v
+    if v and State.AutoDrop then State.AutoDrop = false setAutoDropUI(false) end
+end)
+makeAnimToggle(ItemsPage, 4, "Walk To Selected Item", State.WalkToSelected, function(v) State.WalkToSelected = v end)
+
+local UseModeBtn = makeButton(ItemsPage, 5, "Use Mode " .. UseModes[State.UseModeIndex], Color3.fromRGB(38, 46, 66), function() end)
+track(UseModeBtn.MouseButton1Click:Connect(function()
+    State.UseModeIndex = State.UseModeIndex % 3 + 1
+    UseModeBtn.Text = "Use Mode " .. UseModes[State.UseModeIndex]
+end))
+
+makeButton(ItemsPage, 6, "Grab + Use Selected Now", Color3.fromRGB(46, 172, 102), function()
+    if not State.SelectedItem then SelectedCard.Text = "Pick an item first" return end
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not root then return end
+    State.PendingUseOnce = true
+    if grabSpecificItemNow(root.Position, State.SelectedItem) == 0 then
+        local _, pos = findNearestItemByName(root.Position, State.SelectedItem)
+        if pos and hum then walkToward(root, hum, pos) end
+    end
+end)
+
+makeButton(ItemsPage, 7, "Use Held Item Now", Color3.fromRGB(198, 132, 42), useCurrentItemNow)
+
+makeAnimToggle(ItemsPage, 8, "Auto Re-Pickup (Keep / Preset)", State.AutoKeepItem, function(v)
+    State.AutoKeepItem = v
+    saveKeeperConfig()
+end)
+makeAnimToggle(ItemsPage, 9, "Keep Last Held After Hit", State.KeepLastHeld, function(v)
+    State.KeepLastHeld = v
+    saveKeeperConfig()
+end)
+makeAnimToggle(ItemsPage, 10, "Lock Manual Drop Key", State.LockDropKey, function(v)
+    State.LockDropKey = v
+    setDropKeyLock(v)
+    saveKeeperConfig()
+end)
+makeAnimToggle(ItemsPage, 11, "Ragdoll Recovery Assist", State.RagdollRecover, function(v)
+    State.RagdollRecover = v
+    saveKeeperConfig()
+end)
+makeAnimToggle(ItemsPage, 12, "Wait Ragdoll Before Pickup", State.WaitRagdoll, function(v)
+    State.WaitRagdoll = v
+    saveKeeperConfig()
+end)
+makeAnimToggle(ItemsPage, 13, "Pick Up Any Item (Ignore Preset)", State.AnyItemPickup, function(v)
+    State.AnyItemPickup = v
+    saveKeeperConfig()
+end)
+
+local PresetBar = Instance.new("Frame")
+PresetBar.LayoutOrder = 14
+PresetBar.Size = UDim2.new(1, -4, 0, 26)
+PresetBar.BackgroundTransparency = 1
+PresetBar.Parent = ItemsPage
+
+local AddPresetBtn = Instance.new("TextButton")
+AddPresetBtn.Size = UDim2.new(0.5, -3, 1, 0)
+AddPresetBtn.BackgroundColor3 = Color3.fromRGB(48, 118, 176)
+AddPresetBtn.BorderSizePixel = 0
+AddPresetBtn.Font = Enum.Font.GothamBold
+AddPresetBtn.TextSize = 11
+AddPresetBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+AddPresetBtn.Text = "+ Toggle Selected Preset"
+AddPresetBtn.Parent = PresetBar
+local apC = Instance.new("UICorner") apC.CornerRadius = UDim.new(0, 6) apC.Parent = AddPresetBtn
+
+local ClearPresetBtn = Instance.new("TextButton")
+ClearPresetBtn.Size = UDim2.new(0.5, -3, 1, 0)
+ClearPresetBtn.Position = UDim2.new(0.5, 3, 0, 0)
+ClearPresetBtn.BackgroundColor3 = Color3.fromRGB(72, 48, 62)
+ClearPresetBtn.BorderSizePixel = 0
+ClearPresetBtn.Font = Enum.Font.GothamBold
+ClearPresetBtn.TextSize = 11
+ClearPresetBtn.TextColor3 = Color3.fromRGB(255, 225, 230)
+ClearPresetBtn.Text = "Clear Presets"
+ClearPresetBtn.Parent = PresetBar
+local cpC = Instance.new("UICorner") cpC.CornerRadius = UDim.new(0, 6) cpC.Parent = ClearPresetBtn
+
+local PresetQuickBar = Instance.new("Frame")
+PresetQuickBar.LayoutOrder = 15
+PresetQuickBar.Size = UDim2.new(1, -4, 0, 24)
+PresetQuickBar.BackgroundTransparency = 1
+PresetQuickBar.Parent = ItemsPage
+
+local function makeQuickPresetBtn(idx, total, label, color, onClick)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1 / total, -3, 1, 0)
+    b.Position = UDim2.new((idx - 1) / total, idx > 1 and 2 or 0, 0, 0)
+    b.BackgroundColor3 = color
+    b.BorderSizePixel = 0
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 10
+    b.TextColor3 = Color3.fromRGB(235, 242, 255)
+    b.Text = label
+    b.Parent = PresetQuickBar
+    local qc = Instance.new("UICorner") qc.CornerRadius = UDim.new(0, 5) qc.Parent = b
+    track(b.MouseButton1Click:Connect(onClick))
+end
+
+local rebuildChooserListRef = nil
+makeQuickPresetBtn(1, 3, "All Default", Color3.fromRGB(46, 72, 118), function()
+    for _, nm in ipairs(DefaultPresetItems) do State.PresetItems[nm] = true end
+    for _, meta in pairs(ItemPromptCache) do
+        if meta.rootItem then State.PresetItems[meta.rootItem.Name] = true end
+    end
+    SelectedCard.Text = "All items added to Preset"
+    saveKeeperConfig()
+    refreshEspColors()
+    if rebuildChooserListRef then rebuildChooserListRef() end
+end)
+makeQuickPresetBtn(2, 3, "+Held", Color3.fromRGB(46, 116, 86), function()
+    local target = State.LastHeldName
+    local heldName = inspectHeldItem(LocalPlayer.Character)
+    if heldName then target = heldName end
+    if not target then SelectedCard.Text = "No held/last item" return end
+    State.PresetItems[target] = true
+    SelectedCard.Text = target .. " -> ADDED to Preset"
+    saveKeeperConfig()
+    refreshEspColors()
+    if rebuildChooserListRef then rebuildChooserListRef() end
+end)
+makeQuickPresetBtn(3, 3, "Refresh Map", Color3.fromRGB(52, 58, 78), function()
+    for _, it in ipairs(ItemsFolder:GetChildren()) do
+        for _, d in ipairs(it:GetDescendants()) do cacheItemPrompt(d) end
+        cacheItemPrompt(it)
+    end
+    if rebuildChooserListRef then rebuildChooserListRef() end
+end)
+
+makeAnimToggle(ItemsPage, 16, "Auto C4 / TNT (Grab Only)", State.AutoC4, function(v)
+    State.AutoC4 = v
+    if v and State.AutoDrop then State.AutoDrop = false setAutoDropUI(false) end
+end)
+makeAnimToggle(ItemsPage, 17, "Walk To C4 / TNT", State.WalkToC4, function(v)
+    State.WalkToC4 = v
+end)
+
+local refreshC4TargetLabel
+local rebuildC4PlayerList
+makeAnimToggle(ItemsPage, 18, "Inf Range Target (Any Player)", State.C4InfRange, function(v)
+    State.C4InfRange = v
+    if refreshC4TargetLabel then refreshC4TargetLabel() end
+end)
+makeAnimToggle(ItemsPage, 19, "C4 Target Players Only", State.C4PlayersOnly, function(v)
+    State.C4PlayersOnly = v
+    if refreshC4TargetLabel then refreshC4TargetLabel() end
+    if rebuildC4PlayerList then rebuildC4PlayerList() end
+end)
+
+local function getC4Candidates()
+    local list = {}
+    if CharactersFolder then
+        local myChar = LocalPlayer.Character
+        local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        local myPos = myRoot and myRoot.Position or nil
+        for _, ch in ipairs(CharactersFolder:GetChildren()) do
+            if ch ~= myChar then
+                local plr = Players:GetPlayerFromCharacter(ch)
+                if not State.C4PlayersOnly or plr ~= nil then
+                    local hrp = ch:FindFirstChild("HumanoidRootPart")
+                    local hum = ch:FindFirstChildOfClass("Humanoid")
+                    if hrp and hum and hum.Health > 0 then
+                        local dist = myPos and math.floor((hrp.Position - myPos).Magnitude) or 0
+                        table.insert(list, {
+                            name = ch.Name,
+                            display = plr and plr.DisplayName or ch.Name,
+                            hp = math.floor(hum.Health),
+                            dist = dist,
+                            isPlayer = plr ~= nil,
+                        })
+                    end
+                end
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.isPlayer ~= b.isPlayer then return a.isPlayer end
+        return a.dist < b.dist
+    end)
+    return list
+end
+
+local C4TargetBtn = makeButton(ItemsPage, 20, "C4 Target: Nearest (Inf)", Color3.fromRGB(58, 46, 72), function() end)
+refreshC4TargetLabel = function()
+    if not State.C4TargetName then
+        C4TargetBtn.Text = State.C4InfRange and "C4 Target: Nearest (Inf)" or "C4 Target: Nearest (45m)"
+        return
+    end
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local tChar, tHrp = findAliveCharacterByName(State.C4TargetName)
+    if tChar and tHrp and root then
+        local dist = math.floor((tHrp.Position - root.Position).Magnitude)
+        C4TargetBtn.Text = "C4 Target: " .. State.C4TargetName .. " (" .. tostring(dist) .. "m)"
+    else
+        C4TargetBtn.Text = "C4 Target: " .. State.C4TargetName .. " (Dead/Missing)"
+    end
+end
+
+local C4PlayerScroll = Instance.new("ScrollingFrame")
+C4PlayerScroll.LayoutOrder = 21
+C4PlayerScroll.Size = UDim2.new(1, -4, 0, 108)
+C4PlayerScroll.BackgroundColor3 = Color3.fromRGB(20, 23, 32)
+C4PlayerScroll.BorderSizePixel = 0
+C4PlayerScroll.ScrollBarThickness = 3
+C4PlayerScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+C4PlayerScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+C4PlayerScroll.Parent = ItemsPage
+local cpsC = Instance.new("UICorner") cpsC.CornerRadius = UDim.new(0, 7) cpsC.Parent = C4PlayerScroll
+local cpsPad = Instance.new("UIPadding")
+cpsPad.PaddingTop = UDim.new(0, 4) cpsPad.PaddingBottom = UDim.new(0, 4)
+cpsPad.PaddingLeft = UDim.new(0, 4) cpsPad.PaddingRight = UDim.new(0, 4)
+cpsPad.Parent = C4PlayerScroll
+local cpsLay = Instance.new("UIListLayout") cpsLay.Padding = UDim.new(0, 3) cpsLay.SortOrder = Enum.SortOrder.LayoutOrder cpsLay.Parent = C4PlayerScroll
+
+rebuildC4PlayerList = function()
+    for _, child in ipairs(C4PlayerScroll:GetChildren()) do
+        if child:IsA("TextButton") then child:Destroy() end
+    end
+    local nearRow = Instance.new("TextButton")
+    nearRow.LayoutOrder = 0
+    nearRow.Size = UDim2.new(1, 0, 0, 22)
+    local isNear = State.C4TargetName == nil
+    nearRow.BackgroundColor3 = isNear and Color3.fromRGB(122, 56, 72) or Color3.fromRGB(28, 32, 44)
+    nearRow.BorderSizePixel = 0
+    nearRow.Font = Enum.Font.GothamBold
+    nearRow.TextSize = 11
+    nearRow.TextXAlignment = Enum.TextXAlignment.Left
+    nearRow.TextColor3 = Color3.fromRGB(245, 245, 255)
+    nearRow.Text = "  " .. (isNear and "[*] " or "[ ] ") .. "Nearest " .. (State.C4PlayersOnly and "Player" or "Character") .. (State.C4InfRange and " (Inf)" or " (45m)")
+    nearRow.Parent = C4PlayerScroll
+    local nrC = Instance.new("UICorner") nrC.CornerRadius = UDim.new(0, 5) nrC.Parent = nearRow
+    nearRow.MouseButton1Click:Connect(function()
+        State.C4TargetName = nil
+        refreshC4TargetLabel()
+        rebuildC4PlayerList()
+    end)
+
+    for idx, p in ipairs(getC4Candidates()) do
+        local row = Instance.new("TextButton")
+        row.LayoutOrder = idx
+        row.Size = UDim2.new(1, 0, 0, 22)
+        local isSel = State.C4TargetName == p.name
+        row.BackgroundColor3 = isSel and Color3.fromRGB(165, 58, 66) or Color3.fromRGB(28, 32, 44)
+        row.BorderSizePixel = 0
+        row.Font = Enum.Font.GothamSemibold
+        row.TextSize = 11
+        row.TextXAlignment = Enum.TextXAlignment.Left
+        row.TextColor3 = isSel and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(218, 226, 244)
+        row.Text = "  " .. (isSel and "[*] " or "[ ] ") .. p.name .. "  HP " .. tostring(p.hp) .. "  " .. tostring(p.dist) .. "m"
+        row.Parent = C4PlayerScroll
+        local rc = Instance.new("UICorner") rc.CornerRadius = UDim.new(0, 5) rc.Parent = row
+        row.MouseButton1Click:Connect(function()
+            State.C4TargetName = p.name
+            refreshC4TargetLabel()
+            rebuildC4PlayerList()
+        end)
+    end
+end
+rebuildC4PlayerList()
+
+track(C4TargetBtn.MouseButton1Click:Connect(function()
+    local list = getC4Candidates()
+    if #list == 0 then
+        State.C4TargetName = nil
+        refreshC4TargetLabel()
+        rebuildC4PlayerList()
+        return
+    end
+    if not State.C4TargetName then
+        State.C4TargetName = list[1].name
+    else
+        local nextIdx = nil
+        for i, p in ipairs(list) do
+            if p.name == State.C4TargetName then nextIdx = i + 1 break end
+        end
+        if not nextIdx or nextIdx > #list then
+            State.C4TargetName = nil
+        else
+            State.C4TargetName = list[nextIdx].name
+        end
+    end
+    refreshC4TargetLabel()
+    rebuildC4PlayerList()
+end))
+track(C4TargetBtn.MouseButton2Click:Connect(function()
+    State.C4TargetName = nil
+    refreshC4TargetLabel()
+    rebuildC4PlayerList()
+end))
+
+makeButton(ItemsPage, 22, "Place C4 On Target Now", Color3.fromRGB(205, 72, 72), function()
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    if useC4Now(char, root.Position, true) then
+        SelectedCard.Text = "Placed C4 on " .. (State.C4TargetName or "Nearest")
+    else
+        local heldName, item = inspectHeldItem(char)
+        if not item or not isC4ItemName(heldName) then
+            SelectedCard.Text = "Hold C4 / TNT / Eye first"
+        else
+            SelectedCard.Text = "No valid C4 target in range"
+        end
+    end
+end)
+makeButton(ItemsPage, 23, "Detonate C4 (M2)", Color3.fromRGB(165, 58, 128), function()
+    M2Remote:FireServer()
+end)
+
+if State.LockDropKey then
+    setDropKeyLock(true)
+end
+
+local CombatPage = Pages.Combat
+local CombatCard = Instance.new("Frame")
+CombatCard.LayoutOrder = 1
+CombatCard.Size = UDim2.new(1, -4, 0, 62)
+CombatCard.BackgroundColor3 = Color3.fromRGB(28, 22, 42)
+CombatCard.BorderSizePixel = 0
+CombatCard.Parent = CombatPage
+local ccC = Instance.new("UICorner") ccC.CornerRadius = UDim.new(0, 8) ccC.Parent = CombatCard
+
+local PerfStatus = Instance.new("TextLabel")
+PerfStatus.Size = UDim2.new(1, -16, 0, 19)
+PerfStatus.Position = UDim2.new(0, 8, 0, 4)
+PerfStatus.BackgroundTransparency = 1
+PerfStatus.Font = Enum.Font.GothamBold
+PerfStatus.TextSize = 12
+PerfStatus.TextColor3 = Color3.fromRGB(210, 150, 255)
+PerfStatus.TextXAlignment = Enum.TextXAlignment.Left
+PerfStatus.Text = "Perfection Ready"
+PerfStatus.Parent = CombatCard
+
+local RatioStatsLbl = Instance.new("TextLabel")
+RatioStatsLbl.Size = UDim2.new(1, -16, 0, 18)
+RatioStatsLbl.Position = UDim2.new(0, 8, 0, 23)
+RatioStatsLbl.BackgroundTransparency = 1
+RatioStatsLbl.Font = Enum.Font.GothamSemibold
+RatioStatsLbl.TextSize = 11
+RatioStatsLbl.TextColor3 = Color3.fromRGB(245, 215, 125)
+RatioStatsLbl.TextXAlignment = Enum.TextXAlignment.Left
+RatioStatsLbl.Text = "Ratio Hits 0 / 0, Target 0.70"
+RatioStatsLbl.Parent = CombatCard
+
+local PerfHeld = Instance.new("TextLabel")
+PerfHeld.Size = UDim2.new(1, -16, 0, 17)
+PerfHeld.Position = UDim2.new(0, 8, 0, 41)
+PerfHeld.BackgroundTransparency = 1
+PerfHeld.Font = Enum.Font.Gotham
+PerfHeld.TextSize = 11
+PerfHeld.TextColor3 = Color3.fromRGB(155, 215, 190)
+PerfHeld.TextXAlignment = Enum.TextXAlignment.Left
+PerfHeld.Text = "Held None, Stored 0"
+PerfHeld.Parent = CombatCard
+
+makeAnimToggle(CombatPage, 2, "Perfection Auto Eat Humans", State.AutoEatHumans, function(v) State.AutoEatHumans = v end)
+makeAnimToggle(CombatPage, 3, "Pause When Summoning Humans", State.PauseOnSummon, function(v)
+    State.PauseOnSummon = v
+    if not v then State.SummonPauseUntil = 0 end
+end)
+makeAnimToggle(CombatPage, 4, "Pathfind To Humans", State.WalkToHumans, function(v)
+    State.WalkToHumans = v
+    if not v then PathState.waypoints = nil end
+end)
+
+local setAutoRatioUI = makeAnimToggle(CombatPage, 5, "Nanami Auto Ratio R", State.AutoRatio, function(v) State.AutoRatio = v end)
+makeAnimToggle(CombatPage, 6, "Ratio Ping Compensation", State.RatioPingComp, function(v) State.RatioPingComp = v end)
+
+local RatioRow = Instance.new("Frame")
+RatioRow.LayoutOrder = 7
+RatioRow.Size = UDim2.new(1, -4, 0, 28)
+RatioRow.BackgroundTransparency = 1
+RatioRow.Parent = CombatPage
+
+local RMinus = Instance.new("TextButton")
+RMinus.Size = UDim2.new(0.5, -3, 1, 0)
+RMinus.BackgroundColor3 = Color3.fromRGB(48, 56, 74)
+RMinus.BorderSizePixel = 0
+RMinus.Font = Enum.Font.GothamBold
+RMinus.TextSize = 11
+RMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
+RMinus.Text = "Ratio Earlier -0.01"
+RMinus.Parent = RatioRow
+local rmC = Instance.new("UICorner") rmC.CornerRadius = UDim.new(0, 6) rmC.Parent = RMinus
+
+local RPlus = Instance.new("TextButton")
+RPlus.Size = UDim2.new(0.5, -3, 1, 0)
+RPlus.Position = UDim2.new(0.5, 3, 0, 0)
+RPlus.BackgroundColor3 = Color3.fromRGB(190, 145, 42)
+RPlus.BorderSizePixel = 0
+RPlus.Font = Enum.Font.GothamBold
+RPlus.TextSize = 11
+RPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
+RPlus.Text = "Ratio Later +0.01"
+RPlus.Parent = RatioRow
+local rpC = Instance.new("UICorner") rpC.CornerRadius = UDim.new(0, 6) rpC.Parent = RPlus
+
+track(RMinus.MouseButton1Click:Connect(function()
+    State.TargetRatio = math.clamp(math.floor((State.TargetRatio - 0.01) * 100 + 0.5) / 100, 0.55, 0.85)
+end))
+track(RPlus.MouseButton1Click:Connect(function()
+    State.TargetRatio = math.clamp(math.floor((State.TargetRatio + 0.01) * 100 + 0.5) / 100, 0.55, 0.85)
+end))
+
+makeAnimToggle(CombatPage, 8, "Itadori Auto Black Flash", State.AutoBlackFlash, function(v) State.AutoBlackFlash = v end)
+
+local EatModeBtn = makeButton(CombatPage, 9, "Eat Trigger " .. EatModes[State.EatModeIndex], Color3.fromRGB(52, 40, 76), function() end)
+track(EatModeBtn.MouseButton1Click:Connect(function()
+    State.EatModeIndex = State.EatModeIndex % 4 + 1
+    EatModeBtn.Text = "Eat Trigger " .. EatModes[State.EatModeIndex]
+end))
+
+makeButton(CombatPage, 10, "Grab + Eat Human Now", Color3.fromRGB(138, 66, 212), function()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local _, item, isHuman = inspectHeldItem(char)
+    if item and isHuman then eatTransfiguredHumanNow() return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not root then return end
+    if grabSpecificItemNow(root.Position, "Transfigured Human") == 0 then
+        local _, pos = findNearestItemByName(root.Position, "Transfigured Human")
+        if pos and hum then walkToward(root, hum, pos) end
+    end
+end)
+
+local MovePage = Pages.Move
+local function restoreWalkSpeed()
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum and State.OrigWalkSpeed then hum.WalkSpeed = State.OrigWalkSpeed end
+end
+
+local SpeedValLbl = Instance.new("TextLabel")
+SpeedValLbl.LayoutOrder = 1
+SpeedValLbl.Size = UDim2.new(1, -4, 0, 28)
+SpeedValLbl.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+SpeedValLbl.BorderSizePixel = 0
+SpeedValLbl.Font = Enum.Font.GothamBold
+SpeedValLbl.TextSize = 12
+SpeedValLbl.TextColor3 = Color3.fromRGB(115, 220, 255)
+SpeedValLbl.Parent = MovePage
+local svC = Instance.new("UICorner") svC.CornerRadius = UDim.new(0, 7) svC.Parent = SpeedValLbl
+
+local function updateSpeedLbl()
+    if State.SpeedModeIndex == 1 then
+        SpeedValLbl.Text = "CFrame Boost +" .. tostring(State.BoostSpeed) .. " studs/s"
+    else
+        SpeedValLbl.Text = "WalkSpeed " .. tostring(State.TargetWalkSpeed)
+    end
+end
+updateSpeedLbl()
+
+local setSpeedUI = makeAnimToggle(MovePage, 2, "Speed Patcher Active", State.SpeedEnabled, function(v)
+    State.SpeedEnabled = v
+    if not v then restoreWalkSpeed() end
+end)
+
+local SpeedModeBtn = makeButton(MovePage, 3, "Mode " .. SpeedModes[State.SpeedModeIndex], Color3.fromRGB(38, 48, 70), function() end)
+track(SpeedModeBtn.MouseButton1Click:Connect(function()
+    if State.SpeedModeIndex == 2 then restoreWalkSpeed() end
+    State.SpeedModeIndex = State.SpeedModeIndex == 1 and 2 or 1
+    SpeedModeBtn.Text = "Mode " .. SpeedModes[State.SpeedModeIndex]
+    updateSpeedLbl()
+end))
+
+local SpeedStepRow = Instance.new("Frame")
+SpeedStepRow.LayoutOrder = 4
+SpeedStepRow.Size = UDim2.new(1, -4, 0, 28)
+SpeedStepRow.BackgroundTransparency = 1
+SpeedStepRow.Parent = MovePage
+
+local function adjustMoveSpeed(delta)
+    if State.SpeedModeIndex == 1 then
+        State.BoostSpeed = math.clamp(State.BoostSpeed + delta, 5, 120)
+    else
+        State.TargetWalkSpeed = math.clamp(State.TargetWalkSpeed + delta, 20, 150)
+    end
+    updateSpeedLbl()
+end
+
+local SMinus = Instance.new("TextButton")
+SMinus.Size = UDim2.new(0.5, -3, 1, 0)
+SMinus.BackgroundColor3 = Color3.fromRGB(48, 56, 74)
+SMinus.BorderSizePixel = 0
+SMinus.Font = Enum.Font.GothamBold
+SMinus.TextSize = 13
+SMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
+SMinus.Text = "-5"
+SMinus.Parent = SpeedStepRow
+local smC = Instance.new("UICorner") smC.CornerRadius = UDim.new(0, 6) smC.Parent = SMinus
+
+local SPlus = Instance.new("TextButton")
+SPlus.Size = UDim2.new(0.5, -3, 1, 0)
+SPlus.Position = UDim2.new(0.5, 3, 0, 0)
+SPlus.BackgroundColor3 = Color3.fromRGB(56, 124, 224)
+SPlus.BorderSizePixel = 0
+SPlus.Font = Enum.Font.GothamBold
+SPlus.TextSize = 13
+SPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
+SPlus.Text = "+5"
+SPlus.Parent = SpeedStepRow
+local spC = Instance.new("UICorner") spC.CornerRadius = UDim.new(0, 6) spC.Parent = SPlus
+
+track(SMinus.MouseButton1Click:Connect(function() adjustMoveSpeed(-5) end))
+track(SPlus.MouseButton1Click:Connect(function() adjustMoveSpeed(5) end))
+
+local PresetRow = Instance.new("Frame")
+PresetRow.LayoutOrder = 5
+PresetRow.Size = UDim2.new(1, -4, 0, 26)
+PresetRow.BackgroundTransparency = 1
+PresetRow.Parent = MovePage
+
+for i, p in ipairs({
+    { label = "1.5x", boost = 12, ws = 34 },
+    { label = "2x", boost = 24, ws = 46 },
+    { label = "3x", boost = 42, ws = 68 },
+    { label = "4x", boost = 65, ws = 95 },
+}) do
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0.25, -3, 1, 0)
+    b.Position = UDim2.new((i - 1) * 0.25, i > 1 and 2 or 0, 0, 0)
+    b.BackgroundColor3 = Color3.fromRGB(32, 38, 54)
+    b.BorderSizePixel = 0
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 11
+    b.TextColor3 = Color3.fromRGB(220, 228, 246)
+    b.Text = p.label
+    b.Parent = PresetRow
+    local pc = Instance.new("UICorner") pc.CornerRadius = UDim.new(0, 6) pc.Parent = b
+    track(b.MouseButton1Click:Connect(function()
+        State.BoostSpeed = p.boost
+        State.TargetWalkSpeed = p.ws
+        updateSpeedLbl()
+    end))
+end
+
+makeAnimToggle(MovePage, 6, "Wall Collision Check", State.WallCheck, function(v) State.WallCheck = v end)
+makeAnimToggle(MovePage, 7, "Infinite Camera Zoom", State.InfZoom, function(v)
+    State.InfZoom = v
+    LocalPlayer.CameraMaxZoomDistance = v and 400 or State.OrigMaxZoom
+end)
+
+local ExtrasPage = Pages.Extras
+makeAnimToggle(ExtrasPage, 1, "Player Combat ESP", State.PlayerESP, function(v)
+    State.PlayerESP = v
+    if v and CharactersFolder then
+        for _, ch in ipairs(CharactersFolder:GetChildren()) do createPlayerEsp(ch) end
+    else
+        clearAllEsp(PlayerEspObjects)
+    end
+end)
+
+makeAnimToggle(ExtrasPage, 2, "No Screen Flash", State.NoFlash, function(v)
+    State.NoFlash = v
+    if _G.Settings then _G.Settings.Flash = not v end
+end)
+
+if _G.Settings and State.NoFlash then
+    _G.Settings.Flash = false
+end
+
+makeAnimToggle(ExtrasPage, 3, "Insta Snow + Vending", State.InstaSnowVend, function(v)
+    State.InstaSnowVend = v
+    for p in pairs(ExtraPromptCache) do patchExtraPrompt(p) end
+end)
+
+local HotkeyCard = Instance.new("TextLabel")
+HotkeyCard.LayoutOrder = 4
+HotkeyCard.Size = UDim2.new(1, -4, 0, 66)
+HotkeyCard.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
+HotkeyCard.BorderSizePixel = 0
+HotkeyCard.Font = Enum.Font.Gotham
+HotkeyCard.TextSize = 11
+HotkeyCard.TextColor3 = Color3.fromRGB(165, 178, 204)
+HotkeyCard.TextWrapped = true
+HotkeyCard.Text = "RightShift UI, F4 Farm Toggle, V Speed Toggle, N Ratio Toggle, Hold Backspace Drop, [ ] Speed Step"
+HotkeyCard.Parent = ExtrasPage
+local hkC = Instance.new("UICorner") hkC.CornerRadius = UDim.new(0, 7) hkC.Parent = HotkeyCard
+
+local function rebuildChooserList()
+    for _, child in ipairs(ItemScroll:GetChildren()) do
+        if child:IsA("TextButton") then child:Destroy() end
+    end
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local rootPos = root and root.Position or nil
+    local groups = {}
+    for prompt, meta in pairs(ItemPromptCache) do
+        if prompt and prompt.Parent and prompt.Enabled then
+            local pos = getHolderPosition(meta.holder)
+            if pos and isOnMap(pos) then
+                local name = getLivePromptItemName(prompt, meta) or "Unknown"
+                local d = rootPos and (rootPos - pos).Magnitude or 9999
+                local g = groups[name]
+                if not g then g = { name = name, count = 0, minDist = d, rare = RareItems[name] == true } groups[name] = g end
+                g.count = g.count + 1
+                if d < g.minDist then g.minDist = d end
+            end
+        end
+    end
+    for _, defName in ipairs(DefaultPresetItems) do
+        if not groups[defName] then
+            groups[defName] = { name = defName, count = 0, minDist = 9999, rare = RareItems[defName] == true }
+        end
+    end
+    local sorted = {}
+    for _, g in pairs(groups) do table.insert(sorted, g) end
+    table.sort(sorted, function(a, b)
+        local ap, bp = State.PresetItems[a.name] == true, State.PresetItems[b.name] == true
+        if ap ~= bp then return ap end
+        if (a.count > 0) ~= (b.count > 0) then return a.count > 0 end
+        if a.rare ~= b.rare then return a.rare end
+        return a.minDist < b.minDist
+    end)
+    for idx, g in ipairs(sorted) do
+        local row = Instance.new("TextButton")
+        row.LayoutOrder = idx
+        row.Size = UDim2.new(1, 0, 0, 25)
+        local isSel = State.SelectedItem == g.name
+        local isPre = State.PresetItems[g.name] == true
+        row.BackgroundColor3 = isSel and Color3.fromRGB(48, 130, 88)
+            or (isPre and Color3.fromRGB(44, 72, 122) or Color3.fromRGB(28, 32, 44))
+        row.BorderSizePixel = 0
+        row.Font = Enum.Font.GothamSemibold
+        row.TextSize = 11
+        row.TextXAlignment = Enum.TextXAlignment.Left
+        row.TextColor3 = (isSel or isPre) and Color3.fromRGB(255, 255, 255)
+            or (isC4ItemName(g.name) and Color3.fromRGB(255, 120, 120)
+            or (g.name == "Transfigured Human" and Color3.fromRGB(205, 135, 255)
+            or (g.rare and Color3.fromRGB(255, 208, 82) or Color3.fromRGB(218, 226, 244))))
+        local distText = g.minDist < 9000 and (tostring(math.floor(g.minDist)) .. "m") or "-"
+        local tag = isPre and "[KEEP] " or ""
+        row.Text = "  " .. tag .. g.name .. " x" .. tostring(g.count) .. "  " .. distText
+        row.Parent = ItemScroll
+        local rc = Instance.new("UICorner") rc.CornerRadius = UDim.new(0, 6) rc.Parent = row
+        row.MouseButton1Click:Connect(function()
+            State.SelectedItem = g.name
+            SelectedCard.Text = "Selected " .. g.name .. (State.PresetItems[g.name] and " [PRESET]" or "")
+            refreshEspColors()
+            rebuildChooserList()
+        end)
+        row.MouseButton2Click:Connect(function()
+            State.PresetItems[g.name] = not (State.PresetItems[g.name] == true)
+            State.SelectedItem = g.name
+            SelectedCard.Text = "Selected " .. g.name .. (State.PresetItems[g.name] and " [PRESET]" or "")
+            saveKeeperConfig()
+            refreshEspColors()
+            rebuildChooserList()
+        end)
+    end
+end
+rebuildChooserListRef = rebuildChooserList
+rebuildChooserList()
+
+track(AddPresetBtn.MouseButton1Click:Connect(function()
+    local target = State.SelectedItem or State.LastHeldName
+    if not target then SelectedCard.Text = "Pick an item first" return end
+    State.PresetItems[target] = not (State.PresetItems[target] == true)
+    SelectedCard.Text = target .. (State.PresetItems[target] and " -> ADDED to Preset" or " -> REMOVED")
+    saveKeeperConfig()
+    refreshEspColors()
+    rebuildChooserList()
+end))
+track(ClearPresetBtn.MouseButton1Click:Connect(function()
+    table.clear(State.PresetItems)
+    SelectedCard.Text = "Presets Cleared"
+    saveKeeperConfig()
+    refreshEspColors()
+    rebuildChooserList()
+end))
+
+local Minimized = false
+track(MinBtn.MouseButton1Click:Connect(function()
+    Minimized = not Minimized
+    MinBtn.Text = Minimized and "+" or "-"
+    tween(Main, 0.25, { Size = Minimized and UDim2.new(0, FULL_W, 0, 38) or UDim2.new(0, FULL_W, 0, FULL_H) })
+end))
+
+local Dragging, DragStart, StartPos = false, nil, nil
+track(TopBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        Dragging = true
+        DragStart = input.Position
+        StartPos = Main.Position
+    end
+end))
+track(UserInputService.InputChanged:Connect(function(input)
+    if Dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local d = input.Position - DragStart
+        Main.Position = UDim2.new(StartPos.X.Scale, StartPos.X.Offset + d.X, StartPos.Y.Scale, StartPos.Y.Offset + d.Y)
+    end
+end))
+track(UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then Dragging = false end
+end))
+
+local Hidden = false
+track(UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    local kc = input.KeyCode
+    if kc == Enum.KeyCode.RightShift then
+        Hidden = not Hidden
+        if Hidden then
+            tween(Main, 0.2, { Size = UDim2.new(0, FULL_W, 0, 0) })
+            task.delay(0.21, function() if Hidden and ScreenGui then ScreenGui.Enabled = false end end)
+        else
+            ScreenGui.Enabled = true
+            tween(Main, 0.25, { Size = Minimized and UDim2.new(0, FULL_W, 0, 38) or UDim2.new(0, FULL_W, 0, FULL_H) })
+        end
+    elseif kc == Enum.KeyCode.F4 then
+        local n = not State.AutoOpen
+        State.AutoOpen = n
+        State.AutoDrop = n
+        setAutoOpenUI(n)
+        setAutoDropUI(n)
+        if n and State.AutoGrabUseSelected then State.AutoGrabUseSelected = false setAutoGrabUseUI(false) end
+    elseif kc == Enum.KeyCode.V then
+        State.SpeedEnabled = not State.SpeedEnabled
+        setSpeedUI(State.SpeedEnabled)
+        if not State.SpeedEnabled then restoreWalkSpeed() end
+    elseif kc == Enum.KeyCode.N then
+        State.AutoRatio = not State.AutoRatio
+        setAutoRatioUI(State.AutoRatio)
+    elseif kc == Enum.KeyCode.LeftBracket then
+        adjustMoveSpeed(-5)
+    elseif kc == Enum.KeyCode.RightBracket then
+        adjustMoveSpeed(5)
+    elseif kc == Enum.KeyCode.F then
+        State.BlockHeld = true
+        triggerSummonPause(3.0)
+    elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+        local _, _, holdingHuman = inspectHeldItem(LocalPlayer.Character)
+        if State.BlockHeld or holdingHuman then triggerSummonPause(3.0) end
+    elseif kc == Enum.KeyCode.Backspace then
+        State.BackspaceHeld = true
+        fireDropIfHolding(true, false)
+    end
+end))
+
+track(UserInputService.InputEnded:Connect(function(input)
+    if input.KeyCode == Enum.KeyCode.Backspace then State.BackspaceHeld = false
+    elseif input.KeyCode == Enum.KeyCode.F then State.BlockHeld = false triggerSummonPause(2.5) end
+end))
+
+local ToolControllerRef, OrigToolGetTarget = nil, nil
+do
+    local ok, tc = pcall(function()
+        return require(ReplicatedStorage.Knit.Knit).GetController("ToolController")
+    end)
+    if ok and tc and type(tc.GetTarget) == "function" then
+        ToolControllerRef = tc
+        OrigToolGetTarget = _G.__JJSSuiteOrigGetTarget or tc.GetTarget
+        _G.__JJSSuiteOrigGetTarget = OrigToolGetTarget
+        tc.GetTarget = function(self, ...)
+            if State.Running and State.C4InfRange then
+                local char = LocalPlayer.Character
+                local heldName, heldItem = inspectHeldItem(char)
+                local matchesTargetItem = heldItem and (
+                    isC4ItemName(heldName)
+                    or (State.SelectedItem ~= nil and namesMatch(heldName, State.SelectedItem))
+                    or (State.C4TargetName ~= nil)
+                )
+                if matchesTargetItem then
+                    local root = char and char:FindFirstChild("HumanoidRootPart")
+                    if root then
+                        if State.C4TargetName then
+                            local chosen = findAliveCharacterByName(State.C4TargetName)
+                            if chosen then return chosen end
+                        end
+                        local cam = workspace.CurrentCamera
+                        if cam and CharactersFolder then
+                            local best, bestScreen = nil, cam.ViewportSize.Y / 5
+                            local mouseLoc = UserInputService:GetMouseLocation()
+                            for _, other in ipairs(CharactersFolder:GetChildren()) do
+                                if other ~= char and other:FindFirstChild("Info") then
+                                    if not State.C4PlayersOnly or Players:GetPlayerFromCharacter(other) ~= nil then
+                                        local hrp = other:FindFirstChild("HumanoidRootPart")
+                                        local hum = other:FindFirstChildOfClass("Humanoid")
+                                        if hrp and hum and hum.Health > 0 then
+                                            local sp, onScreen = cam:WorldToViewportPoint(hrp.Position)
+                                            if onScreen then
+                                                local md = (Vector2.new(sp.X, sp.Y) - mouseLoc).Magnitude
+                                                if md < bestScreen then
+                                                    bestScreen = md
+                                                    best = other
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            if best then return best end
+                        end
+                        local fallback = getNearestEnemy(root.Position, math.huge, State.C4PlayersOnly)
+                        if fallback then return fallback end
+                    end
+                end
+            end
+            return OrigToolGetTarget(self, ...)
+        end
+    end
+end
+
+_G.StopJJSSuite = function()
+    State.Running = false
+    if ToolControllerRef and OrigToolGetTarget then
+        pcall(function() ToolControllerRef.GetTarget = OrigToolGetTarget end)
+    end
+    setDropKeyLock(false)
+    restoreWalkSpeed()
+    restoreAllPrompts()
+    LocalPlayer.CameraMaxZoomDistance = State.OrigMaxZoom
+    clearAllEsp(EspObjects)
+    clearAllEsp(PlayerEspObjects)
+    table.clear(ActiveRatios)
+    for _, c in ipairs(Connections) do pcall(function() c:Disconnect() end) end
+    table.clear(Connections)
+    table.clear(PresentCache)
+    table.clear(ItemPromptCache)
+    table.clear(ExtraPromptCache)
+    table.clear(PromptCooldowns)
+    if ScreenGui and ScreenGui.Parent then ScreenGui:Destroy() end
+end
+
+track(CloseBtn.MouseButton1Click:Connect(function()
+    tween(Main, 0.18, { Size = UDim2.new(0, FULL_W, 0, 0) })
+    task.delay(0.19, _G.StopJJSSuite)
+end))
+
+tween(Main, 0.32, { Size = UDim2.new(0, FULL_W, 0, FULL_H) })
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+track(RunService.RenderStepped:Connect(function()
+    if not State.Running then return end
+    if #ActiveRatios > 0 and NanamiRight then
+        local sNow = workspace:GetServerTimeNow()
+        local pingLead = getPingSeconds()
+        for i = #ActiveRatios, 1, -1 do
+            local e = ActiveRatios[i]
+            if not e.ratioGui or not e.ratioGui.Parent or not e.ratioBool or not e.ratioBool.Parent or e.ratioBool.Value == true or e.fired then
+                table.remove(ActiveRatios, i)
+            elseif sNow >= e.startTime + (e.duration * State.TargetRatio) - pingLead then
+                e.fired = true
+                NanamiRight:FireServer(e.targetChar)
+                table.remove(ActiveRatios, i)
+            end
+        end
+    end
+end))
+
+track(RunService.Heartbeat:Connect(function(dt)
+    if not State.Running then return end
+    local now = os.clock()
+
+    if State.BackspaceHeld and now - State.LastDropTick >= 0.02 then
+        State.LastDropTick = now
+        fireDropIfHolding(true, false)
+    end
+
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not root or not hum then return end
+
+    if State.SpeedEnabled and hum.Health > 0 then
+        if State.SpeedModeIndex == 2 then
+            if State.OrigWalkSpeed == nil then State.OrigWalkSpeed = hum.WalkSpeed end
+            if hum.WalkSpeed ~= State.TargetWalkSpeed then hum.WalkSpeed = State.TargetWalkSpeed end
+        else
+            local md = hum.MoveDirection
+            if md.Magnitude > 0.05 then
+                local step = md.Unit * (State.BoostSpeed * math.min(dt, 0.05))
+                local blocked = false
+                if State.WallCheck then
+                    rayParams.FilterDescendantsInstances = { char }
+                    local hit = workspace:Raycast(root.Position, md.Unit * (step.Magnitude + 1.8), rayParams)
+                    if hit and hit.Instance and hit.Instance.CanCollide then blocked = true end
+                end
+                if not blocked then root.CFrame = root.CFrame + step end
+            end
+        end
+    end
+
+    local rootPos = root.Position
+
+    if State.ItemESP and now - State.LastEspTick >= 0.3 then
+        State.LastEspTick = now
+        for _, item in ipairs(ItemsFolder:GetChildren()) do
+            if not EspObjects[item] then createItemEsp(item) end
+        end
+        for target, entry in pairs(EspObjects) do
+            if not target or not target.Parent or not entry.adornee or not entry.adornee.Parent or not isOnMap(entry.adornee.Position) then
+                clearEspFor(target, EspObjects)
+            else
+                entry.label.Text = entry.name .. " " .. tostring(math.floor((rootPos - entry.adornee.Position).Magnitude)) .. "m"
+            end
+        end
+    end
+
+    if State.PlayerESP and CharactersFolder and now - State.LastPlayerEspTick >= 0.25 then
+        State.LastPlayerEspTick = now
+        for _, other in ipairs(CharactersFolder:GetChildren()) do
+            if other ~= char and not PlayerEspObjects[other] then createPlayerEsp(other) end
+        end
+        for target, entry in pairs(PlayerEspObjects) do
+            if not target or not target.Parent or not entry.adornee or not entry.adornee.Parent then
+                clearEspFor(target, PlayerEspObjects)
+            else
+                local oHum = target:FindFirstChildOfClass("Humanoid")
+                local hp = oHum and math.floor(oHum.Health) or 0
+                local ms = tostring(target:GetAttribute("Moveset") or "?")
+                local plr = Players:FindFirstChild(target.Name)
+                local ult = plr and math.floor(plr:GetAttribute("Ultimate") or 0) or 0
+                local dist = math.floor((rootPos - entry.adornee.Position).Magnitude)
+                entry.label.Text = target.Name .. " " .. ms .. "\nHP " .. tostring(hp) .. "  Ult " .. tostring(ult) .. "%  " .. tostring(dist) .. "m"
+                entry.label.TextColor3 = ult >= 100 and Color3.fromRGB(255, 210, 70) or Color3.fromRGB(235, 240, 252)
+            end
+        end
+    end
+
+    if State.ActiveTab == "Items" and now - State.LastListTick >= 0.45 then
+        State.LastListTick = now
+        rebuildChooserList()
+        refreshC4TargetLabel()
+        rebuildC4PlayerList()
+    end
+
+    local heldName, heldObj, holdingHuman = inspectHeldItem(char)
+    local perfActive = isPerfection(char)
+    local summonPaused = isSummonPaused(char)
+    local storedCount = getStoredHumanCount(char)
+    local humanPrompt, humanPos, humanDist = findNearestItemByName(rootPos, "Transfigured Human")
+    local keepingHeld = heldObj and isItemAllowedToKeep(heldName, holdingHuman, char)
+
+    if State.RagdollRecover then
+        local rag = char:GetAttribute("Ragdoll")
+        if (rag == nil or rag == 0) and hum.PlatformStand then
+            hum.PlatformStand = false
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+        end
+    end
+
+    if heldObj and heldName then
+        State.LastHeldName = heldName
+        if heldObj:IsA("ObjectValue") and heldObj.Value then
+            State.LastHeldInstance = heldObj.Value
+        elseif heldObj.Parent == ItemsFolder then
+            State.LastHeldInstance = heldObj
+        end
+    end
+
+    if not summonPaused and heldObj then
+        if perfActive and State.AutoEatHumans and holdingHuman then
+            if now - State.LastEatTick >= 0.1 then
+                State.LastEatTick = now
+                eatTransfiguredHumanNow()
+            end
+        elseif State.AutoC4 and isC4ItemName(heldName) then
+            -- Auto-grab only: keep C4/TNT/Eye in hands for manual placement
+        elseif State.SelectedItem and State.PendingUseOnce and namesMatch(heldName, State.SelectedItem) then
+            State.PendingUseOnce = false
+            useCurrentItemNow()
+        elseif State.SelectedItem and State.AutoGrabUseSelected and namesMatch(heldName, State.SelectedItem) then
+            -- Auto-grab only: keep selected item in hands for manual use
+        elseif State.AutoKeepItem and (State.AnyItemPickup or isPresetItem(heldName)) then
+            -- Keep preset item in hands
+        elseif State.BlockRandomItems and (State.AutoOpen or State.AutoEatHumans or State.AutoGrabUseSelected) then
+            if now - State.LastUnwantedDropTick >= 0.03 then
+                State.LastUnwantedDropTick = now
+                fireDropIfHolding(true, true)
+            end
+        elseif State.AutoDrop and State.AutoOpen and State.NearPresents then
+            if now - State.LastUnwantedDropTick >= 0.03 then
+                State.LastUnwantedDropTick = now
+                fireDropIfHolding(false, false)
+            end
+        end
+    end
+
+    -- Auto Re-Pickup after hit/ragdoll drop or for active Preset items
+    if not summonPaused and not heldObj and State.AutoKeepItem then
+        tryAutoRePickup(rootPos, char)
+    end
+
+    -- Auto C4 / TNT grab (and optional walk)
+    local chasingC4 = false
+    if not summonPaused and not heldObj and State.AutoC4 then
+        local c4p, c4pos, c4dist, c4name = findNearestC4Prompt(rootPos)
+        if c4p then
+            if c4dist <= c4p.MaxActivationDistance + 1.5 then
+                chasingC4 = true
+                safeFirePrompt(c4p, FarmSpeeds[State.FarmSpeedIndex].itemCd, c4name)
+            elseif State.WalkToC4 and c4pos then
+                chasingC4 = true
+                walkToward(root, hum, c4pos)
+            end
+        end
+    end
+
+    local cfg = FarmSpeeds[State.FarmSpeedIndex]
+    local chasingHuman = false
+    if perfActive and State.AutoEatHumans and not summonPaused and not heldObj and humanPrompt then
+        if humanDist <= humanPrompt.MaxActivationDistance + 1.5 then
+            chasingHuman = true
+            safeFirePrompt(humanPrompt, cfg.itemCd, "Transfigured Human")
+        elseif State.WalkToHumans and humanPos then
+            chasingHuman = true
+            walkToward(root, hum, humanPos)
+        end
+    end
+
+    if State.ActiveTab == "Combat" then
+        if summonPaused then
+            PerfStatus.Text = "Summon Pause " .. string.format("%.1fs", math.max(0, State.SummonPauseUntil - now))
+            PerfStatus.TextColor3 = Color3.fromRGB(255, 175, 95)
+        elseif perfActive then
+            PerfStatus.Text = humanPrompt and ("Perfection Active, Human " .. tostring(math.floor(humanDist)) .. "m") or "Perfection Active, Waiting"
+            PerfStatus.TextColor3 = Color3.fromRGB(210, 150, 255)
+        else
+            PerfStatus.Text = "Moveset " .. tostring(char:GetAttribute("Moveset") or "None")
+            PerfStatus.TextColor3 = Color3.fromRGB(165, 200, 245)
+        end
+        RatioStatsLbl.Text = "Ratio Hits " .. tostring(State.RatioHits) .. " / " .. tostring(State.RatioSpawns) .. ", Target " .. string.format("%.2f", State.TargetRatio)
+        PerfHeld.Text = "Held " .. (heldObj and tostring(heldName) or "None") .. ", Stored " .. tostring(storedCount)
+    end
+
+    if cfg.interval > 0 and now - State.LastOpenTick < cfg.interval then return end
+
+    if not summonPaused and not heldObj and not chasingHuman and not chasingC4 then
+        if State.SelectedItem and (State.AutoGrabUseSelected or State.PendingUseOnce or State.WalkToSelected) then
+            local sp, spos, sdist = findNearestItemByName(rootPos, State.SelectedItem)
+            if sp then
+                if sdist <= sp.MaxActivationDistance + 1.5 then
+                    if State.AutoGrabUseSelected or State.PendingUseOnce then safeFirePrompt(sp, cfg.itemCd, State.SelectedItem) end
+                elseif (State.WalkToSelected or State.PendingUseOnce) and spos then
+                    walkToward(root, hum, spos)
+                end
+            end
+        end
+    end
+
+    local bestPos, bestReadyPos = nil, nil
+    local bestDist, bestReadyDist = math.huge, math.huge
+    for prompt, holder in pairs(PresentCache) do
+        if prompt and prompt.Parent and prompt.Enabled then
+            local pos = getHolderPosition(holder)
+            if pos then
+                local d = (rootPos - pos).Magnitude
+                if d < bestDist then bestDist = d bestPos = pos end
+                if now - (PromptCooldowns[prompt] or 0) >= cfg.presentCd and d < bestReadyDist then
+                    bestReadyDist = d bestReadyPos = pos
+                end
+            end
+        end
+    end
+
+    State.NearPresents = bestDist <= 22
+
+    local inRangeCount = 0
+    if State.AutoOpen and not summonPaused and not chasingHuman and not keepingHeld then
+        if State.MultiGiftBurst or not heldObj then
+            inRangeCount = fireReadyPresentsParallel(rootPos)
+        end
+    end
+
+    if summonPaused then
+        StatusDot.BackgroundColor3 = Color3.fromRGB(195, 110, 255)
+        StatusLabel.Text = "Summon Pause " .. string.format("%.1fs", math.max(0, State.SummonPauseUntil - now))
+        StatusLabel.TextColor3 = Color3.fromRGB(220, 165, 255)
+    elseif inRangeCount > 0 then
+        State.LastOpenTick = now
+        StatusDot.BackgroundColor3 = Color3.fromRGB(70, 225, 130)
+        StatusLabel.Text = "Bursting " .. tostring(inRangeCount) .. " gifts"
+        StatusLabel.TextColor3 = Color3.fromRGB(130, 235, 165)
+    else
+        if State.AutoWalk and not chasingHuman then
+            local wp = bestReadyPos or bestPos
+            if wp then walkToward(root, hum, wp) end
+        end
+        if State.AutoOpen then
+            StatusDot.BackgroundColor3 = Color3.fromRGB(235, 190, 80)
+            StatusLabel.Text = bestPos and ("Nearest " .. tostring(math.floor(bestDist)) .. " studs") or "No active presents"
+            StatusLabel.TextColor3 = Color3.fromRGB(235, 200, 115)
+        else
+            StatusDot.BackgroundColor3 = Color3.fromRGB(185, 65, 75)
+            StatusLabel.Text = "Farm Paused"
+            StatusLabel.TextColor3 = Color3.fromRGB(210, 125, 132)
+        end
+    end
+
+    local mins = math.max((now - State.StartTime) / 60, 0.05)
+    CounterLabel.Text = "Items " .. tostring(State.OpenedCount)
+        .. ", Stored " .. tostring(storedCount)
+        .. ", Rate " .. tostring(math.floor(State.OpenedCount / mins)) .. "/m"
+end))
+
+return {
+    mounted = ScreenGui.Parent ~= nil,
+    storedHumans = getStoredHumanCount(LocalPlayer.Character),
+    Stop = _G.StopJJSSuite,
+}
